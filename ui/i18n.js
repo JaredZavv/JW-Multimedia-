@@ -364,6 +364,7 @@
     "No se encontraron canciones en la computadora": "No songs were found on the computer",
     "No se pudo reproducir la música ambiente": "Could not play background music",
     "Apaga la música ambiente antes de proyectar": "Turn off background music before projecting",
+    "Detén la proyección antes de activar la música ambiente": "Stop the projection before turning on background music",
     "Vídeos JW Library": "JW Library videos",
     "Audios JW Library": "JW Library audio",
     "Interfaz": "Interface",

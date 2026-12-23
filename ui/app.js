@@ -1148,6 +1148,12 @@ function hasActiveProjection() {
   );
 }
 
+function hasProjectedVisual() {
+  if (projectedVideoPath) return true;
+  const item = state.projectedItem;
+  return Boolean(item && (item.kind === "video" || item.kind === "image"));
+}
+
 async function projectItem(item) {
   if (!item) return toast(T("Selecciona algo primero"));
   if (blockProjectionForAmbient()) return;
@@ -1726,6 +1732,10 @@ function toggleAmbientMusic() {
     audio.pause();
     audio.currentTime = 0;
     updateAmbientButton();
+    return;
+  }
+  if (hasProjectedVisual()) {
+    toast(T("Detén la proyección antes de activar la música ambiente"));
     return;
   }
   startAmbientMusic("");
