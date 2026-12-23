@@ -2147,14 +2147,6 @@ function applyCrono(snap) {
   $("#crono-start").textContent = label;
   $("#side-crono-start").textContent = label;
 
-  const nextIndex = idle ? 0 : snap.CS + 1;
-  const nextPart = state.assignments[nextIndex];
-  $("#next-title").textContent = displayPartName(nextPart?.name) || "—";
-  $("#next-meta").textContent = state.assignments.length
-    ? (nextPart
-        ? T("{index} de {total} partes", { index: nextIndex + 1, total: state.assignments.length })
-        : T("Fin del programa"))
-    : T("Sin partes programadas");
   $$("#assignment-list .assignment").forEach((row, i) => {
     row.classList.toggle("current", snap.CS === i);
   });
@@ -3290,15 +3282,26 @@ function renderTextTemplateOptions() {
     : (templates[0]?.id || "");
 }
 
-function updateTextProjectButton() {
-  const button = $("#text-project");
+function updateTalkProjectButton() {
+  const button = $("#talk-project");
   if (!button) return;
-  const active = Boolean(
-    state.projectedTemplateId && state.projectedTemplateId === state.selectedTextId
-  );
-  button.textContent = active ? T("Dejar de proyectar") : T("Proyectar");
+  const active = state.projectedTemplateId === "default-talk";
+  button.textContent = active ? T("Dejar de proyectar") : T("Proyectar discurso público");
   button.classList.toggle("primary", !active);
   button.classList.toggle("ghost", active);
+}
+
+function updateTextProjectButton() {
+  const button = $("#text-project");
+  if (button) {
+    const active = Boolean(
+      state.projectedTemplateId && state.projectedTemplateId === state.selectedTextId
+    );
+    button.textContent = active ? T("Dejar de proyectar") : T("Proyectar");
+    button.classList.toggle("primary", !active);
+    button.classList.toggle("ghost", active);
+  }
+  updateTalkProjectButton();
 }
 
 function loadTextTemplate(id) {
@@ -3437,6 +3440,39 @@ async function pickTextBackground() {
   }
 }
 
+async function projectPublicTalk() {
+  ensureTextTemplates();
+  const template = (state.config?.textTemplates || []).find(
+    (entry) => entry.id === "default-talk"
+  );
+  if (!template) return toast(T("No se encontró la plantilla del discurso público"));
+  if (state.projectedTemplateId === template.id) {
+    await stopProjection();
+    state.projectedTemplateId = null;
+    updateTextProjectButton();
+    return;
+  }
+  if (blockProjectionForAmbient()) return;
+  try {
+    await invoke("visor_show", {
+      payload: {
+        kind: "text",
+        title: template.title || template.name,
+        body: template.body || "",
+        style: templateStyle(template),
+      },
+    });
+    state.projectedTemplateId = template.id;
+    state.projectedItem = null;
+    clearBibleQueueProjection();
+    updateProjectButton();
+    updateTextProjectButton();
+    toast(T("Texto proyectado"));
+  } catch (err) {
+    toast(String(err));
+  }
+}
+
 async function projectTextTemplate() {
   const template = selectedTextTemplate();
   if (!template) return;
@@ -3537,6 +3573,7 @@ function wire() {
   $("#text-save").onclick = saveTextTemplate;
   $("#text-delete").onclick = deleteTextTemplate;
   $("#text-project").onclick = projectTextTemplate;
+  $("#talk-project").onclick = projectPublicTalk;
   $("#text-year-refresh").onclick = () => loadYearText(true);
   $("#text-bg-pick").onclick = pickTextBackground;
   $("#text-bg-clear").onclick = () => {

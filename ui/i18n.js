@@ -193,6 +193,8 @@
     "Texto bíblico": "Bible text",
     "Escribe aquí el texto bíblico…": "Enter the Bible text here…",
     "Discurso público": "Public talk",
+    "Proyectar discurso público": "Project public talk text",
+    "No se encontró la plantilla del discurso público": "Public talk template not found",
     "Escribe aquí el título o el texto del discurso…": "Enter the talk title or text here…",
     "“Felices los que reconocen sus necesidades espirituales” (Mt 5:3)":
       "“Happy are those conscious of their spiritual need” (Mt 5:3)",

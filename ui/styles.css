@@ -1175,7 +1175,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
 .timer-controls .btn { flex: 1; padding: 0 6px; }
 .timer-controls .btn.primary { flex: 0 0 auto; min-width: 68px; }
 
-#bible-queue-card h4, .next-part h4 {
+#bible-queue-card h4 {
   margin: 0 0 3px;
   font-size: 12.5px;
   font-weight: 600;
@@ -1184,14 +1184,13 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
   overflow-wrap: anywhere;
 }
 #bible-queue-card h4 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-#bible-queue-card p, .next-part p {
+#bible-queue-card p {
   margin: 0 0 9px;
   font-size: 10.5px;
   line-height: 1.5;
   color: var(--faint);
 }
 #bible-queue-meta { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.next-part p { margin-bottom: 0; font-variant-numeric: tabular-nums; }
 #bible-queue-card .btn { margin-top: 1px; }
 #bible-queue-card .btn.primary {
   background: rgba(74, 115, 184, 0.16);
