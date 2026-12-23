@@ -1650,6 +1650,167 @@ fn parse_year_text(html: &str, year: i32) -> Option<String> {
     })
 }
 
+/// Parse a Watchtower study article that states the yeartext for the year.
+fn parse_yeartext_article(html: &str, year: i32, language: &str) -> Option<String> {
+    let plain = plain_html_text(html)
+        .replace('\u{200b}', " ")
+        .replace('\u{200c}', " ");
+    let markers: Vec<String> = if language == "E" {
+        vec![
+            format!("OUR YEARTEXT FOR {year}:"),
+            format!("YEAR TEXT {year}:"),
+            format!("YEARTEXT FOR {year}:"),
+        ]
+    } else {
+        vec![
+            format!("TEXTO DEL AÑO {year}:"),
+            format!("TEXTO DEL ANO {year}:"),
+        ]
+    };
+    let marker = markers.iter().find_map(|marker| {
+        plain
+            .find(marker.as_str())
+            .map(|start| (start, marker.len()))
+    })?;
+    let after_marker = &plain[marker.0 + marker.1..];
+    let open_quote = after_marker.find(['“', '"'])?;
+    let open_len = after_marker[open_quote..].chars().next()?.len_utf8();
+    let quote_body = &after_marker[open_quote + open_len..];
+    let close_quote = quote_body.find(['”', '"'])?;
+    let close_len = quote_body[close_quote..].chars().next()?.len_utf8();
+    let quote = quote_body[..close_quote]
+        .trim()
+        .trim_end_matches(['.', ';'])
+        .trim();
+    if quote.is_empty() {
+        return None;
+    }
+    let rest = &quote_body[close_quote + close_len..];
+    let reference = if let Some(open) = rest.find('(') {
+        rest[open + 1..]
+            .find(')')
+            .map(|close| rest[open + 1..open + 1 + close].trim().to_string())
+    } else {
+        let trimmed = rest
+            .trim_start()
+            .trim_start_matches(['—', '–', '-', '.', ' '])
+            .trim_start();
+        let mut parts: Vec<&str> = Vec::new();
+        for token in trimmed.split_whitespace().take(8) {
+            if token == "." || token == "|" {
+                break;
+            }
+            parts.push(token);
+            if token.contains(':') {
+                break;
+            }
+        }
+        if parts.is_empty() {
+            None
+        } else {
+            Some(parts.join(" "))
+        }
+    }
+    .filter(|value| !value.is_empty())
+    .map(|value| {
+        let collapsed = value.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut split = collapsed.splitn(2, ' ');
+        let first = split.next().unwrap_or("");
+        let tail = split.next().unwrap_or("");
+        let normalized_first = if !first.is_empty()
+            && first.chars().filter(|c| c.is_alphabetic()).all(|c| c.is_uppercase())
+        {
+            let mut chars = first.chars();
+            match chars.next() {
+                Some(ch) => format!("{}{}", ch.to_ascii_uppercase(), chars.as_str().to_lowercase()),
+                None => String::new(),
+            }
+        } else {
+            first.to_string()
+        };
+        if tail.is_empty() {
+            normalized_first
+        } else {
+            format!("{normalized_first} {tail}")
+        }
+    });
+    Some(match reference {
+        Some(reference) => format!("“{quote}” ({reference})"),
+        None => format!("“{quote}”"),
+    })
+}
+
+fn year_text_blocking(
+    year: i32,
+    language: String,
+    cache_path: PathBuf,
+) -> Result<YearText, String> {
+    if let Ok(text) = fs::read_to_string(&cache_path) {
+        if let Ok(cached) = serde_json::from_str::<YearText>(&text) {
+            if cached.year == year {
+                return Ok(cached);
+            }
+        }
+    }
+    let source = if language == "E" {
+        "https://wol.jw.org/en/wol/d/r1/lp-e/1200276311"
+    } else {
+        "https://wol.jw.org/es/wol/d/r4/lp-s/1200276311"
+    }
+    .to_string();
+    let client = reqwest::blocking::Client::builder()
+        .user_agent(JW_USER_AGENT)
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let mut result: Option<YearText> = None;
+    if let Ok(response) = client.get(&source).send() {
+        let status = response.status();
+        if status.is_success() {
+            if let Ok(html) = response.text() {
+                if let Some(text) = parse_year_text(&html, year) {
+                    result = Some(YearText {
+                        year,
+                        text,
+                        source: source.clone(),
+                    });
+                }
+            }
+        }
+    }
+
+    if result.is_none() {
+        // The WOL yeartext index is updated yearly. If the new year is not
+        // listed there yet, read it from the January study Watchtower.
+        let issue = format!("{year}01");
+        if let Ok(bytes) = fetch_publication_epub(&client, "w", &language, &issue) {
+            if let Ok(docs) = meeting::read_epub_xhtml(&bytes) {
+                if let Some((name, text)) = docs
+                    .into_iter()
+                    .filter_map(|(name, html)| {
+                        parse_yeartext_article(&html, year, &language)
+                            .map(|text| (name, text))
+                    })
+                    .next()
+                {
+                    result = Some(YearText {
+                        year,
+                        text,
+                        source: format!("jw.org w {issue} ({name})"),
+                    });
+                }
+            }
+        }
+    }
+
+    let result = result.ok_or_else(|| format!("No se encontró el texto del año {year}"))?;
+    if let Ok(text) = serde_json::to_string_pretty(&result) {
+        let _ = fs::write(&cache_path, text);
+    }
+    Ok(result)
+}
+
 #[tauri::command]
 async fn year_text(
     app: AppHandle,
@@ -1664,51 +1825,9 @@ async fn year_text(
         language
     };
     let cache_path = app_dir(&app).join(format!("year_text_{language}.json"));
-    if let Ok(text) = fs::read_to_string(&cache_path) {
-        if let Ok(cached) = serde_json::from_str::<YearText>(&text) {
-            if cached.year == year {
-                return Ok(cached);
-            }
-        }
-    }
-
-    let source = if language == "E" {
-        "https://wol.jw.org/en/wol/d/r1/lp-e/1200276311"
-    } else {
-        "https://wol.jw.org/es/wol/d/r4/lp-s/1200276311"
-    }
-    .to_string();
-    let url = source.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let client = reqwest::blocking::Client::builder()
-            .user_agent(JW_USER_AGENT)
-            .timeout(Duration::from_secs(60))
-            .build()
-            .map_err(|e| e.to_string())?;
-        let response = client
-            .get(&url)
-            .send()
-            .map_err(|e| format!("No se pudo conectar con WOL: {e}"))?;
-        let status = response.status();
-        let html = response.text().map_err(|e| e.to_string())?;
-        if !status.is_success() {
-            return Err(format!("WOL respondió HTTP {status}"));
-        }
-        parse_year_text(&html, year)
-            .map(|text| YearText {
-                year,
-                text,
-                source: url.clone(),
-            })
-            .ok_or_else(|| format!("No se encontró el texto del año {year} en WOL"))
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-
-    if let Ok(text) = serde_json::to_string_pretty(&result) {
-        let _ = fs::write(&cache_path, text);
-    }
-    Ok(result)
+    tauri::async_runtime::spawn_blocking(move || year_text_blocking(year, language, cache_path))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -3611,6 +3730,23 @@ mod tests {
             titles,
             vec!["opening", "guide image", "guide video", "closing", "study image"]
         );
+    }
+
+    #[test]
+    fn fetches_2027_year_text_when_requested() {
+        let Ok(year) = std::env::var("YEAR_TEXT_TEST") else {
+            return;
+        };
+        let year: i32 = year.parse().expect("valid year");
+        let cache = std::env::temp_dir().join(format!("jwm-year-text-test-{year}.json"));
+        let _ = fs::remove_file(&cache);
+        let result = year_text_blocking(year, "S".into(), cache.clone()).expect("yeartext");
+        assert_eq!(result.year, year);
+        if year == 2027 {
+            assert!(result.text.contains("Confíen en Jehová"), "{}", result.text);
+            assert!(result.text.contains("115:11"), "{}", result.text);
+        }
+        let _ = fs::remove_file(cache);
     }
 
     #[test]

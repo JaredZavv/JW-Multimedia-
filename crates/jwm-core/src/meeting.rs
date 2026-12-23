@@ -1962,6 +1962,30 @@ pub fn extract_images(epub: &[u8], dest: &Path) -> Result<Vec<String>, String> {
 }
 
 /// Extract only the requested image files (used for the current week).
+/// Read every XHTML document of an EPUB as `(entry_name, text)`.
+pub fn read_epub_xhtml(epub: &[u8]) -> Result<Vec<(String, String)>, String> {
+    let reader = Cursor::new(epub);
+    let mut archive = ZipArchive::new(reader).map_err(|e| format!("EPUB no válido: {e}"))?;
+    let mut docs = Vec::new();
+    for index in 0..archive.len() {
+        let mut file = archive
+            .by_index(index)
+            .map_err(|e| format!("No se pudo leer el EPUB: {e}"))?;
+        let name = file
+            .name()
+            .map_err(|e| format!("EPUB no válido: {e}"))?
+            .to_string();
+        if !name.to_ascii_lowercase().ends_with(".xhtml") {
+            continue;
+        }
+        let mut text = String::new();
+        if file.read_to_string(&mut text).is_ok() {
+            docs.push((name, text));
+        }
+    }
+    Ok(docs)
+}
+
 /// Extract the Bible references from one page of a workbook/study EPUB.
 pub fn extract_page_scriptures(epub: &[u8], page: &str) -> Result<Vec<ScriptureRef>, String> {
     let reader = Cursor::new(epub);
