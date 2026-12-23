@@ -1666,11 +1666,14 @@ async function startAmbientMusic(exclude = "") {
       exclude: exclude || null,
     });
     audio.pause();
+    audio.removeAttribute("poster");
     audio.src = assetUrl(track.path);
+    audio.muted = false;
     audio.volume = 0.5;
     audio.load();
     state.ambientTrack = track.path;
     await audio.play();
+    audio.muted = false;
     audio.volume = 0.5;
     state.ambientPlaying = true;
   } catch (err) {
@@ -1710,6 +1713,7 @@ function wirePlayer() {
   if (ambientAudio) {
     ambientAudio.volume = 0.5;
     ambientAudio.addEventListener("playing", () => {
+      ambientAudio.muted = false;
       ambientAudio.volume = 0.5;
       state.ambientPlaying = true;
       updateAmbientButton();
@@ -4093,7 +4097,7 @@ function mockInvoke(cmd, args = {}) {
     case "weekend_sync": return Promise.resolve({ issue: "202610", language: "S", updated: Math.floor(Date.now() / 1000), items: [] });
     case "import_files": return Promise.resolve(state.meeting || { issue: "202611", week: "Importados", language: "S", updated: Math.floor(Date.now() / 1000), items: [] });
     case "default_download_dir": return Promise.resolve("/home/jared/Descargas/JW Multimedia");
-    case "random_ambient_track": return Promise.resolve({ path: "/demo/ambient.mp3", title: "Música ambiente" });
+    case "random_ambient_track": return Promise.resolve({ path: "/demo/sjjm_S_128.mp4", title: "Música ambiente" });
     case "jw_query":
       return Promise.resolve({
         title: "La Biblia. Traducción del Nuevo Mundo (demo)",

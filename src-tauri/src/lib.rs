@@ -1694,7 +1694,7 @@ struct AmbientTrack {
     title: String,
 }
 
-fn collect_audio_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+fn collect_sjjm_videos(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     if depth > 6 {
         return;
     }
@@ -1713,9 +1713,12 @@ fn collect_audio_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
         let path = entry.path();
         if file_type.is_dir() {
             if !file_type.is_symlink() {
-                collect_audio_files(&path, depth + 1, out);
+                collect_sjjm_videos(&path, depth + 1, out);
             }
         } else if file_type.is_file() {
+            if !name_text.to_ascii_lowercase().starts_with("sjjm") {
+                continue;
+            }
             let extension = path
                 .extension()
                 .and_then(|value| value.to_str())
@@ -1723,8 +1726,8 @@ fn collect_audio_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
                 .to_ascii_lowercase();
             if matches!(
                 extension.as_str(),
-                "mp3" | "m4a" | "aac" | "flac" | "wav" | "ogg" | "oga" | "opus" | "wma"
-                    | "m4b" | "aiff" | "aif" | "alac" | "wv" | "ape" | "amr"
+                "mp4" | "mkv" | "webm" | "avi" | "mov" | "m4v" | "wmv" | "flv" | "mpg"
+                    | "mpeg" | "ts" | "m2ts" | "mts" | "3gp" | "ogv"
             ) {
                 out.push(path);
             }
@@ -1734,7 +1737,6 @@ fn collect_audio_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 
 #[tauri::command]
 fn random_ambient_track(
-    app: AppHandle,
     state: State<AppState>,
     exclude: Option<String>,
 ) -> Result<AmbientTrack, String> {
@@ -1746,11 +1748,6 @@ fn random_ambient_track(
             roots.push(crate::resolve_path(&base, configured));
         }
     }
-    roots.push(base.join("Música"));
-    roots.push(base.join("Music"));
-    if let Ok(dir) = app.path().audio_dir() {
-        roots.push(dir);
-    }
     let mut seen_roots: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut files: Vec<PathBuf> = Vec::new();
     for root in roots {
@@ -1761,12 +1758,14 @@ fn random_ambient_track(
         if !seen_roots.insert(key) {
             continue;
         }
-        collect_audio_files(&root, 0, &mut files);
+        collect_sjjm_videos(&root, 0, &mut files);
     }
     {
         let library = lock(&state.library);
         for item in &library.items {
-            if matches!(item.kind, MediaKind::Audio) {
+            if matches!(item.kind, MediaKind::Video)
+                && item.name.to_ascii_lowercase().starts_with("sjjm")
+            {
                 files.push(PathBuf::from(&item.path));
             }
         }
