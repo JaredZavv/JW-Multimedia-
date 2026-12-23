@@ -386,8 +386,23 @@ $$("#rail .rail-item").forEach((btn) => {
 });
 
 /* ---------------------------------------------------------------- boot */
+async function getConfigReady() {
+  let lastError = null;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      return await invoke("get_config");
+    } catch (err) {
+      lastError = err;
+      const message = String(err || "");
+      if (!message.includes("state not managed")) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  throw lastError || new Error("No se pudo iniciar la aplicación");
+}
+
 async function boot() {
-  state.config = await invoke("get_config");
+  state.config = await getConfigReady();
   applyUiLanguage(state.config?.idiomaInterfaz ?? "es");
   applyUiScale(state.config?.escalaInterfaz ?? 100);
   populateJwLanguageSelect($("#cfg-jwlang"), state.config?.jwLanguage);
@@ -3939,7 +3954,9 @@ function wire() {
       menu.hidden = true;
     }
   });
-  $("#btn-rescan").onclick = rescan;
+  $("#btn-rescan").onclick = () => {
+    window.location.reload();
+  };
   $("#btn-import").onclick = importFiles;
   $("#btn-save").onclick = saveSettings;
   $$(".settings-tab").forEach((button) => {

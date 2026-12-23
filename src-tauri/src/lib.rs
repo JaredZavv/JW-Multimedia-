@@ -3439,10 +3439,13 @@ pub fn run() {
         .setup(|app| {
             let base_dir = app.path().home_dir().unwrap_or_else(|_| PathBuf::from("."));
             let config = load_config(app.handle());
-            cleanup_old_meeting_files(&config, &base_dir);
             let initial_scale = config.escala_interfaz as f64 / 100.0;
             let remote_state = RemoteState::new();
+            let cleanup_config = config.clone();
+            let cleanup_base = base_dir.clone();
 
+            // Register the application state first so webviews cannot call
+            // commands such as get_config before state is managed.
             app.manage(AppState {
                 config: Mutex::new(config),
                 library: Mutex::new(Library::default()),
@@ -3454,6 +3457,12 @@ pub fn run() {
                 remote: Mutex::new(None),
                 remote_state: remote_state.clone(),
                 base_dir,
+            });
+
+            // Filesystem cleanup can take longer on slow disks; keep it off
+            // the startup path so the first get_config call is always served.
+            std::thread::spawn(move || {
+                cleanup_old_meeting_files(&cleanup_config, &cleanup_base);
             });
 
             // Closing the control window must close every output window and
