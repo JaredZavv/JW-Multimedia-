@@ -500,6 +500,12 @@ async function boot() {
 function tickClock() {
   const now = new Date();
   $("#clock").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const cronoClock = $("#crono-view-clock");
+  if (cronoClock) {
+    cronoClock.textContent = [now.getHours(), now.getMinutes(), now.getSeconds()]
+      .map((value) => String(value).padStart(2, "0"))
+      .join(":");
+  }
 }
 
 /* ------------------------------------------------------------ library */

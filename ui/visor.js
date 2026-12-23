@@ -32,6 +32,23 @@ let payloadToken = 0;
 let lyricsKickerKey = "";
 let visorLanguage = "es";
 
+function formatWallClock(date) {
+  return [date.getHours(), date.getMinutes(), date.getSeconds()]
+    .map((value) => String(value).padStart(2, "0"))
+    .join(":");
+}
+
+function updateWallClock() {
+  const element = $("#crono-wallclock");
+  if (!element) return;
+  element.textContent = formatWallClock(new Date());
+}
+
+if (IS_CRONO) {
+  updateWallClock();
+  setInterval(updateWallClock, 1000);
+}
+
 function applyVisorLanguage(value) {
   const next = window.JWM_I18N?.normalize
     ? window.JWM_I18N.normalize(value)

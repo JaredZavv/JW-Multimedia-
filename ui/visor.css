@@ -143,6 +143,35 @@ body.mode-timer.timer-over { background: #8e3030; }
 body.mode-timer.timer-over .stage { background: #8e3030; }
 body.mode-timer.timer-over #crono-bg { opacity: .18; }
 
+/* Current wall clock, always visible in the bottom-right corner of the
+   countdown output (including seconds). */
+.crono-wallclock {
+  position: fixed;
+  right: clamp(18px, 2vw, 44px);
+  bottom: clamp(18px, 2.4vh, 40px);
+  z-index: 26;
+  display: none;
+  padding: .38em .72em;
+  border-radius: 14px;
+  background: rgba(8, 10, 16, .58);
+  border: 1px solid rgba(255, 255, 255, .16);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  color: #f2f5fb;
+  font-size: clamp(26px, 2.35vw, 44px);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: .015em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .55);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+body.mode-timer .crono-wallclock { display: block; }
+body.mode-timer.timer-over .crono-wallclock {
+  border-color: rgba(255, 255, 255, .28);
+  background: rgba(90, 20, 20, .55);
+}
+
 /* "Ver multimedia": mirror the multimedia projection on the countdown output
    while keeping a compact clock overlay in the bottom-right corner. */
 body.mirror #crono-bg { display: none; }

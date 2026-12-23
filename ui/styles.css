@@ -909,6 +909,24 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
 .bible-preview-placeholder { color: var(--faint); font-size: 12px; }
 
 /* ---------- crono view ---------- */
+.crono-view-clock {
+  position: fixed;
+  right: 344px;
+  bottom: 78px;
+  z-index: 30;
+  padding: 8px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: rgba(17, 20, 25, .9);
+  color: var(--text);
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.015em;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
 .crono-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 14px; align-items: start; }
 .table-head {
   display: grid;
