@@ -525,6 +525,18 @@ async function rescan(silent = false) {
   loadVideoMetadata().catch(() => {});
 }
 
+function refreshContentLanguage(previousJwLanguage) {
+  const nextJw = String(state.config?.jwLanguage || "S").toUpperCase();
+  const previousJw = String(previousJwLanguage || "S").toUpperCase();
+  if (nextJw === previousJw) return;
+  populateJwLanguageSelect($("#cfg-jwlang"), nextJw);
+  populateJwLanguageSelect($("#jw-lang"), nextJw);
+  loadSongCatalog().catch(() => {});
+  loadYearText(false).catch(() => {});
+  syncMeeting(true).catch(() => {});
+  openBible().catch(() => {});
+}
+
 function videoMeta(item) {
   return item && state.videoMeta ? state.videoMeta[item.path] || null : null;
 }
@@ -2522,6 +2534,7 @@ function fillSettings() {
 async function saveSettings() {
   const c = state.config;
   const previousJwLanguage = String(c?.jwLanguage || "S").toUpperCase();
+  const previousUiLanguage = normalizeUiLanguage(c?.idiomaInterfaz ?? currentUiLanguage);
   Object.assign(c, {
     carpetaCanciones: $("#cfg-canciones").value.trim(),
     carpetaMusica: $("#cfg-musica").value.trim(),
@@ -2559,6 +2572,23 @@ async function saveSettings() {
     cronoSize: Number($("#cfg-crono-size").value) || 64,
   };
   state.config = await invoke("save_config", { config: c });
+  const savedUiLanguage = normalizeUiLanguage(
+    state.config?.idiomaInterfaz ?? c.idiomaInterfaz
+  );
+  if (savedUiLanguage !== previousUiLanguage) {
+    const currentJw = String(state.config?.jwLanguage || "S").toUpperCase();
+    const companion =
+      (savedUiLanguage === "en" && currentJw === "S") ||
+      (savedUiLanguage === "es" && currentJw === "E");
+    if (companion) {
+      state.config.jwLanguage = savedUiLanguage === "en" ? "E" : "S";
+      try {
+        state.config = await invoke("save_config", { config: state.config });
+      } catch {
+        /* keep the in-memory choice */
+      }
+    }
+  }
   applyUiLanguage(state.config?.idiomaInterfaz ?? c.idiomaInterfaz, true);
   applyUiScale(state.config?.escalaInterfaz ?? c.escalaInterfaz);
   toast(T("Ajustes guardados"));
@@ -2581,6 +2611,7 @@ async function saveSettings() {
   loadSongCatalog().catch(() => {});
   if (state.jwResult) renderJw();
   renderTextTemplateOptions();
+  refreshContentLanguage(previousJwLanguage);
   if (!bibleInfo || previousJwLanguage !== String(state.config?.jwLanguage || "S").toUpperCase()) {
     openBible().catch(() => {});
   }
@@ -3283,12 +3314,13 @@ const TEXT_FONTS = [
 ];
 
 function defaultTextTemplates() {
+  const year = new Date().getFullYear();
   return [
     {
       id: "default-year",
       name: "Texto del año",
-      title: "Texto del año 2026",
-      body: "“Felices los que reconocen sus necesidades espirituales” (Mt 5:3)",
+      title: T("Texto del año {year}", { year }),
+      body: T("“Felices los que reconocen sus necesidades espirituales” (Mt 5:3)"),
       fontFamily: "'Playfair Display', serif",
       fontSize: 72,
       color: "#f5e6c8",
@@ -3304,8 +3336,8 @@ function defaultTextTemplates() {
     {
       id: "default-bible",
       name: "Estilo biblia",
-      title: "Texto bíblico",
-      body: "Escribe aquí el texto bíblico…",
+      title: T("Texto bíblico"),
+      body: T("Escribe aquí el texto bíblico…"),
       fontFamily: "'EB Garamond', serif",
       fontSize: 54,
       color: "#f3e7c9",
@@ -3321,8 +3353,8 @@ function defaultTextTemplates() {
     {
       id: "default-talk",
       name: "Discurso público",
-      title: "Discurso público",
-      body: "Escribe aquí el título o el texto del discurso…",
+      title: T("Discurso público"),
+      body: T("Escribe aquí el título o el texto del discurso…"),
       fontFamily: "'Montserrat', sans-serif",
       fontSize: 44,
       color: "#ffffff",
@@ -3988,13 +4020,21 @@ function wire() {
       const next = normalizeUiLanguage(quickLanguage.value);
       const previous = normalizeUiLanguage(state.config.idiomaInterfaz ?? currentUiLanguage);
       if (next === previous) return;
+      const previousJw = String(state.config.jwLanguage || "S").toUpperCase();
+      let nextJw = previousJw;
+      if (next === "en" && previousJw === "S") nextJw = "E";
+      else if (next === "es" && previousJw === "E") nextJw = "S";
       try {
         const saved = await invoke("save_config", {
-          config: { ...state.config, idiomaInterfaz: next },
+          config: { ...state.config, idiomaInterfaz: next, jwLanguage: nextJw },
         });
         if (saved) state.config = saved;
-        else state.config.idiomaInterfaz = next;
+        else {
+          state.config.idiomaInterfaz = next;
+          state.config.jwLanguage = nextJw;
+        }
         applyUiLanguage(state.config.idiomaInterfaz ?? next, true);
+        refreshContentLanguage(previousJw);
       } catch (err) {
         syncLanguageControls(previous);
         toast(String(err));

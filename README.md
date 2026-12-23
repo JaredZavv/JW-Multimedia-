@@ -131,7 +131,10 @@ cargo tauri build --bundles deb,rpm
 
 1. Instala [Rust](https://rustup.rs) y Visual Studio Build Tools (C++).
 2. `cd src-tauri && cargo install tauri-cli --version "^2" --locked`
-3. `cargo tauri build` genera `.msi` / `.exe` con WebView2.
+3. `cargo tauri build` genera `.msi` / `.exe` con WebView2. El instalador NSIS
+   pregunta el idioma de instalación (Español / English) y configura la interfaz
+   y todo el contenido de jw.org (videos, Biblia, imágenes y publicaciones) en
+   ese idioma. La actualización semanal de los lunes queda activada por defecto.
 
 ## Uso
 

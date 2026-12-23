@@ -60,11 +60,47 @@ fn bible_storage_dir(app: &AppHandle) -> PathBuf {
     dir
 }
 
+fn installer_language_marker(app: &AppHandle) -> PathBuf {
+    app_dir(app).join("installer-language.txt")
+}
+
+/// Apply the language selected in the Windows installer to a fresh config.
+/// English switches both the interface and all jw.org content (videos, Bible,
+/// images and publications) to English; Spanish does the same for Spanish.
+fn apply_installer_language(cfg: &mut Config, value: &str) {
+    match normalized_ui_language(value).as_str() {
+        "en" => {
+            cfg.idioma_interfaz = "en".into();
+            cfg.jw_language = "E".into();
+        }
+        _ => {
+            cfg.idioma_interfaz = "es".into();
+            cfg.jw_language = "S".into();
+        }
+    }
+}
+
 fn load_config(app: &AppHandle) -> Config {
-    let mut cfg: Config = fs::read_to_string(config_file(app))
+    let config_path = config_file(app);
+    let loaded: Option<Config> = fs::read_to_string(&config_path)
         .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
+        .and_then(|text| serde_json::from_str(&text).ok());
+    let mut dirty = loaded.is_none();
+    let mut cfg = match loaded {
+        Some(config) => config,
+        None => {
+            let mut defaults = Config::default();
+            let marker = installer_language_marker(app);
+            if let Ok(value) = fs::read_to_string(&marker) {
+                apply_installer_language(&mut defaults, value.trim());
+            }
+            defaults
+        }
+    };
+    let marker = installer_language_marker(app);
+    if marker.is_file() {
+        let _ = fs::remove_file(marker);
+    }
     // v2: the old default countdown size (96 px) was too large; shrink only
     // configs that still carry that legacy default.
     if cfg.schema_version < 2 {
@@ -72,16 +108,19 @@ fn load_config(app: &AppHandle) -> Config {
             cfg.cuenta_atras.crono_size = 64;
         }
         cfg.schema_version = 2;
-        let _ = persist_config(app, &cfg);
+        dirty = true;
     }
     let scale = normalized_ui_scale(cfg.escala_interfaz);
     if scale != cfg.escala_interfaz {
         cfg.escala_interfaz = scale;
-        let _ = persist_config(app, &cfg);
+        dirty = true;
     }
     let language = normalized_ui_language(&cfg.idioma_interfaz);
     if language != cfg.idioma_interfaz {
         cfg.idioma_interfaz = language;
+        dirty = true;
+    }
+    if dirty {
         let _ = persist_config(app, &cfg);
     }
     cfg
@@ -3563,6 +3602,21 @@ mod tests {
             titles,
             vec!["opening", "guide image", "guide video", "closing", "study image"]
         );
+    }
+
+    #[test]
+    fn installer_language_sets_interface_and_content_language() {
+        let mut english = Config::default();
+        apply_installer_language(&mut english, "en");
+        assert_eq!(english.idioma_interfaz, "en");
+        assert_eq!(english.jw_language, "E");
+        assert!(english.actualizacion_semanal);
+
+        let mut spanish = Config::default();
+        apply_installer_language(&mut spanish, "es");
+        assert_eq!(spanish.idioma_interfaz, "es");
+        assert_eq!(spanish.jw_language, "S");
+        assert!(spanish.actualizacion_semanal);
     }
 
     #[test]

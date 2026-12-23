@@ -7,7 +7,9 @@
       },
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["Spanish"]
+        "languages": ["Spanish", "English"],
+        "displayLanguageSelector": true,
+        "installerHooks": "./windows/hooks.nsh"
       }
     }
   }
