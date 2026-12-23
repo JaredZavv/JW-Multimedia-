@@ -1,111 +1,75 @@
-# JW Multimedia + · reescritura moderna
+# JW Multimedia +
 
-Reimplementación en **Rust + Tauri** de `JMultimedia.exe` 2.7 (aplicación .NET
-Framework 4.7.2 para Windows). Funciona en **Linux y Windows**, sin .NET, sin
-VLC y sin DevExpress, con un binario ligero (WebView del sistema).
+Aplicación de escritorio multiplataforma para gestionar y proyectar el contenido de las reuniones: biblioteca multimedia, canciones, textos, Biblia EPUB, cronómetro y descargas semanales desde jw.org.
 
-> Estado: **fase 3**. Biblioteca, letras, cronómetro, CRONOWEB, lector EPUB de
-> la Biblia, importación de perfiles y descargas desde jw.org. El grabador MP3
-> quedó fuera de alcance por decisión de producto.
+Construida con **Rust + Tauri 2**, funciona en **Linux y Windows** usando el WebView del sistema, sin .NET ni VLC.
 
-## Qué incluye
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
-| Área | Estado | Notas |
-|------|--------|-------|
-| Biblioteca multimedia | ✅ | Escaneo recursivo de carpetas y agrupación (Videos, Canciones, Imágenes, Audios, Documentos) |
-| Vídeo e imágenes | ✅ | MP4/MKV/WebM/AVI/… y JPG/PNG/WebP/AVIF/…; vídeo a pantalla completa con audio |
-| Letras / proyección | ✅ | Ventana de salida a pantalla completa, autoajuste de texto |
-| Cronómetro de reunión | ✅ | Partes, duración, modo consejo, desfase, anillo de progreso |
-| Salidas independientes | ✅ | Ventana multimedia y ventana cronómetro, cada una en su monitor (`MonitorMultimedia` / `MonitorCrono`) |
-| CRONOWEB | ✅ | Servidor HTTP local compatible (`/comandos/?comando=crono&token=…`) + página remota |
-| Perfiles / idiomas | ✅ | Lectura de `perfiles.txt`; selector Español/English en la barra superior |
-| Listas `.jwlc/.jwmml/.jwlt` | ⚠️ | Lector tolerante (JSON o rutas por línea); formato binario sin confirmar |
-| Biblia EPUB | ✅ | Descarga automática del EPUB `nwt`; índice, capítulos, versículos, textos sugeridos de la reunión y proyección por rango |
-| Descargas jw.org | ✅ | Consulta `GETPUBMEDIALINKS`, presets y descarga con progreso |
-| Migración clásica | ✅ | Importa `perfiles.txt` desde la instalación antigua |
-| Grabador MP3 | — | Fuera de alcance (decisión de producto) |
+## Características
 
-## Arquitectura
+- **Biblioteca multimedia:** escaneo de carpetas, búsqueda, miniaturas reales y reproducción de video, audio e imágenes.
+- **Reunión semanal:** separación entre **Entre semana** y **Fin de semana**, con grupos internos por tema:
+  - Canciones
+  - Guía de actividades
+  - Estudio bíblico
+  - Estudio de La Atalaya
+  - Importados
+- **Orden de la guía:** imágenes, videos y canciones respetan el orden del cuaderno; los videos de la guía se muestran en su sección.
+- **Canciones:** solo se listan archivos `sjjm`; los videos originales (`osg`) se muestran en la guía y no en la lista de canciones.
+- **Música ambiente:** elige una canción aleatoria de los videos `sjjm`, reproduce solo su audio al 50 % y no proyecta nada. Bloquea la proyección mientras está activa y viceversa.
+- **Texto:** plantillas editables, texto del año actualizado automáticamente y proyección a pantalla completa.
+- **Biblia EPUB:** descarga automática del EPUB `nwt` en el idioma configurado, navegación por libros y capítulos, búsqueda de versículos, vista previa y proyección por rango.
+- **Textos bíblicos de la semana:** en la vista de Biblia aparecen las citas de la Guía de actividades y del Estudio bíblico para **Entre semana**, o de La Atalaya para **Fin de semana**, con carga y proyección directa.
+- **Cronómetro:** partes editables, cuenta atrás, alerta configurable, tiempo excedido, reloj con segundos en la esquina inferior derecha y secciones Entre semana / Fin de semana / Visita de circuito.
+- **Salidas independientes:** ventana multimedia y ventana cronómetro, asignables a monitores distintos, con reglas para 1, 2 o 3+ monitores.
+- **CRONOWEB:** servidor HTTP local opcional con control remoto desde el navegador.
+- **Descargas jw.org:** consulta y descarga de publicaciones y multimedia con progreso.
+- **Actualización semanal automática:** cada lunes comprueba y actualiza el programa y la multimedia de la semana, reutilizando archivos ya descargados. Activada por defecto.
+- **Limpieza automática:** elimina carpetas de reuniones con más de un mes de antigüedad, conservando siempre las canciones.
+- **Perfiles e idioma:** importación de `perfiles.txt`, selector Español / English en la barra superior y configuración completa del idioma de contenido.
+- **Instalador Windows:** selector de idioma de instalación (Español / English) que configura la interfaz y el contenido de jw.org en ese idioma.
 
-```
-crates/jwm-core      Dominio puro, sin GUI (52 tests)
-  config.rs          Modelo de configuración (espejo de ConfigData, 65 campos)
-  profiles.rs        perfiles.txt (pipe-separated, BOM UTF-8)
-  library.rs         Escaneo + decodificación UTF-8/UTF-16
-  lists.rs           .jwlc / .jwmml / .jwlt
-  countdown.rs       Motor de cronómetro + protocolo CRONOWEB
-  bible.rs           Lector EPUB 2/3 (container, OPF, nav/NCX, versículos)
-  jworg.rs           API GETPUBMEDIALINKS: consulta, modelos y nombres de archivo
-  remote.rs          Servidor HTTP sin dependencias (puerto 1914)
-src-tauri            Shell Tauri 2: comandos, ventana principal + ventana "visor"
-ui                   HTML/CSS/JS sin bundler (rápido, cero npm en runtime)
-```
+## Descargar
 
-La UI también funciona **en un navegador** con un backend simulado
-(`mockInvoke` en `ui/app.js`), útil para diseñar sin compilar.
+Los paquetes están disponibles en la página de releases del repositorio:
 
-## Verificado
+- **Linux:** archivo `.AppImage`. Dale permisos de ejecución y ábrelo:
+  ```bash
+  chmod +x JW-Multimedia-Plus-0.1.1-linux-x86_64.AppImage
+  ./JW-Multimedia-Plus-0.1.1-linux-x86_64.AppImage
+  ```
+  Si el sistema no tiene FUSE:
+  ```bash
+  ./JW-Multimedia-Plus-0.1.1-linux-x86_64.AppImage --appimage-extract-and-run
+  ```
+- **Windows:** ejecuta el instalador `...-windows-x64-setup.exe` y elige el idioma de instalación. También se publica una versión portable.
 
-- `cargo test -p jwm-core`: **52 tests** (config, perfiles, biblioteca, listas,
-  cronómetro, servidor HTTP, EPUB, API de jw.org, cuaderno semanal, citas
-  bíblicas por semana, limpieza de reuniones antiguas y extensiones de medios).
-- `cargo build --release`: ~21 MB de binario (sin .NET, sin VLC).
-- Biblia probada con el **EPUB real** `nwt_S.epub` (14,9 MB): 1.590 entradas de
-  índice, 1.189 capítulos y 30.964 versículos, sin errores de lectura. Los
-  huecos detectados (Mat. 17:21, Juan 8:1-11, etc.) coinciden con los versículos
-  omitidos de la Traducción del Nuevo Mundo.
-- También se incluye un EPUB sintético (`samples/nwt_demo.epub`) para demos
-  portables y pruebas automatizadas.
-- Dos ventanas de salida independientes verificadas con monitores virtuales:
-  multimedia en el monitor 1 y cronómetro en el 2. `Esc` en cada visor oculta
-  solo esa salida.
-- Descargas verificadas contra jw.org: `nwt_S.epub` (14,9 MB, SHA-256 idéntico
-  al archivo oficial) y una canción del cancionero en MP3 256 kbps.
-- Arranque real en Nobara 44 con WebKitGTK 2.54: UI, cronómetro en vivo,
-  ventana de salida a pantalla completa y CRONOWEB en el puerto 1914
-  (`/comandos/?comando=crono`, `comando=lista` y `comando=foto`).
-- Vídeo probado con **MP4 (H.264/AAC), MKV y WebM**; imágenes **JPG, PNG y
-  WebP** en la biblioteca, vista previa y salida. La proyección de vídeo se
-  reproduce **dentro de la ventana de salida multimedia** (con audio) y al
-  terminar vuelve a la pantalla de espera. La salida del cronómetro usa la
-  imagen o un fotograma del vídeo como fondo atenuado con transición.
-- La vista previa de vídeo y la barra de reproducción inferior son **el mismo
-  elemento**, así que no pueden desincronizarse. El cronómetro avanza de parte
-  al pulsar Detener y conserva el índice al volver a Iniciar.
-- Ajustes separados en General / Multimedia / Cronómetro, con monitor y
-  “Mostrar siempre” independientes. La salida multimedia muestra una pantalla
-  de espera (JW Multimedia +) cuando no hay nada seleccionado y va actualizando
-  imagen/letra/vídeo al seleccionar.
-- Evidencia del análisis guardada en
-  [`docs/jwm-evidence.rea.json.gz`](docs/jwm-evidence.rea.json.gz) (2,4 MB).
+## Compilar desde el código
 
-## Vídeo e imágenes
+### Requisitos comunes
 
-- **Linux**: la vista previa y la proyección usan WebKitGTK con el plugin
-  GStreamer incluido en `src-tauri/gstreamer-1.0` (se añade a
-  `GST_PLUGIN_PATH` al arrancar). Los vídeos se reproducen **en la propia
-  ventana de salida**, en el monitor multimedia y con audio. Si WebKit no
-  puede decodificar un formato, se usa `ffplay` (ffmpeg) como reserva y se
-  avisa; instala `ffmpeg` para esa reserva.
-- El cronómetro usa `ffmpeg` (si está disponible) para extraer un fotograma
-  del vídeo y mostrarlo como fondo de la salida de cronómetro. Sin `ffmpeg`
-  se mantiene el fondo neutro.
-- En Windows y macOS la salida integrada (WebView) reproduce vídeo directamente.
-- **Imágenes**: JPG, JPEG, PNG, GIF, BMP, WebP, TIFF, SVG, AVIF, JFIF e ICO.
-- La vista previa del vídeo en la ventana principal es silenciosa; el audio sale
-  por la ventana de proyección.
+- [Rust](https://rustup.rs) estable
+- [Tauri CLI 2](https://v2.tauri.app/start/prerequisites/):
+  ```bash
+  cargo install tauri-cli --version '^2' --locked
+  ```
+- Node.js no es necesario para ejecutar la aplicación; la interfaz usa HTML/CSS/JS sin bundler.
 
-Si al reproducir un formato ves un aviso de códec, instala los códecs de
-GStreamer/ffmpeg:
+### Linux
+
+Instala las dependencias del sistema según tu distribución.
+
+**Debian / Ubuntu:**
 
 ```bash
-sudo dnf install ffmpeg gstreamer1-plugins-libav gstreamer1-plugins-good \
-  gstreamer1-plugins-bad-free
+sudo apt update
+sudo apt install libwebkit2gtk-4.1-dev libsoup-3.0-dev build-essential \
+  curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev \
+  librsvg2-dev pkg-config
 ```
 
-## Compilar en Linux (Nobara / Fedora)
-
-Dependencias de sistema (requieren `sudo`):
+**Fedora / RHEL:**
 
 ```bash
 sudo dnf install webkit2gtk4.1-devel javascriptcoregtk4.1-devel \
@@ -113,82 +77,86 @@ sudo dnf install webkit2gtk4.1-devel javascriptcoregtk4.1-devel \
   libappindicator-gtk3-devel pkgconf-pkg-config
 ```
 
-Después:
+Para reproducir todos los formatos de video se recomienda tener `ffmpeg` y los códecs de GStreamer:
+
+```bash
+# Fedora
+sudo dnf install ffmpeg gstreamer1-plugins-libav gstreamer1-plugins-good gstreamer1-plugins-bad-free
+# Debian / Ubuntu
+sudo apt install ffmpeg gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
+```
+
+Compilar:
 
 ```bash
 cd src-tauri
-cargo install tauri-cli --version '^2' --locked   # una vez
-cargo tauri dev
-# o para producir un paquete:
-cargo tauri build --bundles deb,rpm
+cargo tauri build --bundles appimage
 ```
 
-> En esta máquina las librerías de ejecución ya están instaladas
-> (`webkit2gtk-4.1`, `libsoup-3.0`), pero faltan las cabeceras `-devel`, por eso
-> `cargo check` del shell Tauri no puede completarse todavía.
+El AppImage queda en `src-tauri/target/release/bundle/appimage/`. También se pueden generar paquetes `.deb` o `.rpm` con `--bundles deb,rpm`.
 
-## Compilar en Windows
+### Windows
 
-1. Instala [Rust](https://rustup.rs) y Visual Studio Build Tools (C++).
-2. `cd src-tauri && cargo install tauri-cli --version "^2" --locked`
-3. `cargo tauri build` genera `.msi` / `.exe` con WebView2. El instalador NSIS
-   pregunta el idioma de instalación (Español / English) y configura la interfaz
-   y todo el contenido de jw.org (videos, Biblia, imágenes y publicaciones) en
-   ese idioma. La actualización semanal de los lunes queda activada por defecto.
+1. Instala [Rust](https://rustup.rs) y las **Visual Studio Build Tools** con el componente de C++.
+2. Instala Tauri CLI:
+   ```powershell
+   cargo install tauri-cli --version "^2" --locked
+   ```
+3. Compila el instalador NSIS:
+   ```powershell
+   cd src-tauri
+   cargo tauri build
+   ```
+4. El instalador y el ejecutable portable quedan en `src-tauri/target/release/bundle/nsis/` y `src-tauri/target/release/`.
+
+El instalador incluye el bootstrapper de WebView2 y permite instalar por usuario sin permisos de administrador. Para compilar para Windows desde Linux, consulta [`docs/BUILD-WINDOWS.md`](docs/BUILD-WINDOWS.md).
 
 ## Uso
 
-1. Abre **Ajustes** y apunta las carpetas (canciones, multimedia, JW Library).
-2. Pulsa **Recargar**.
-3. Selecciona un elemento y **Proyectar** (o doble clic). El texto, las letras,
-   las imágenes y los vídeos se muestran en la ventana de salida; los vídeos se
-   reproducen con audio y al terminar vuelve la pantalla de espera. Usa
-   **Cerrar salidas** o `Esc` para detenerlos.
-4. En **Cronómetro**, edita las partes y pulsa **Iniciar**. Al pulsar
-   **Detener**, la parte actual termina y queda seleccionada la **siguiente**
-   en pausa (por ejemplo, de la parte de 5 min a la de 10 min); pulsa
-   **Iniciar** para comenzarla. Si quieres, abre
-   `http://IP-DEL-EQUIPO:1914/` en un móvil (token configurable; por defecto
-   `2414`, igual que la página `Public/index.html` original).
-5. En **Ajustes** hay tres pestañas: **General**, **Multimedia** y
-   **Cronómetro**. En Multimedia eliges su monitor y “Mostrar siempre”; en
-   Cronómetro, su monitor y “Mostrar siempre”. En Cronómetro también ajustas el
-   tamaño de los dígitos. Con dos pantallas puedes mandar la biblioteca/letras a
-   una y el reloj/tiempo a la otra. Si activas “Mostrar siempre”, la salida se
-   abre al iniciar y se actualiza al seleccionar medios, sin pulsar Proyectar.
-6. En **Biblia**, la app descarga automáticamente el EPUB `nwt` del idioma JW
-   configurado y lo abre sin pedir ninguna ruta. Elige un capítulo en el índice,
-   ajusta **Desde/Hasta** y pulsa **Proyectar**. Para probar sin un EPUB real:
-   `samples/nwt_demo.epub` (sintético, solo demo).
-7. En **Descargas**, elige un preset (Biblia, cancionero, cuaderno, Atalaya),
-   el idioma JW (S español, E inglés…), consulta y descarga. La carpeta se
-   configura en Ajustes. El contenido se descarga para uso personal.
-8. En **Ajustes → Migración desde JMultimedia clásico**, apunta a la carpeta del
-   programa antiguo (la que contiene `perfiles.txt`) e **Importar perfiles**.
-9. El selector **Idioma** de la barra superior cambia toda la interfaz entre
-   Español e English al instante y guarda la preferencia.
-10. Con **Actualizar programa y multimedia cada lunes** activado, la aplicación
-   comprueba la semana al iniciar y cada minuto: cuando llega el lunes (o si los
-   datos guardados ya no cubren la fecha actual) descarga el programa y la
-   multimedia de esa semana sin pedir confirmación, reutilizando los archivos
-   que ya estén descargados.
+1. Abre **Ajustes** y configura tus carpetas de canciones, multimedia, música ambiente y biblioteca JW.
+2. Pulsa **Recargar** para escanear los archivos.
+3. En **Multimedia** elige **Entre semana** o **Fin de semana**. Usa **Importar** para añadir archivos propios; se mostrarán en el grupo **Importados**.
+4. Selecciona un elemento y pulsa **Proyectar selección**. Si hay música ambiente activa, la proyección queda bloqueada hasta apagarla.
+5. Activa **Música ambiente** para reproducir solo el audio de un video `sjjm` aleatorio al 50 %.
+6. En **Texto** edita plantillas, fuentes, tamaños, fondos y proyecta el texto del año o el discurso público.
+7. En **Biblia** la app descarga y abre automáticamente el EPUB del idioma configurado. El panel **Textos de la reunión** muestra las citas de la semana según el modo activo; pulsa una cita para cargarla o **Proyectar** para enviarla a la salida.
+8. En **Cronómetro** edita las partes, inicia o detiene la cuenta atrás y usa **Siguiente** o **Anterior**. El reloj con segundos permanece visible en la esquina inferior derecha.
+9. En **Descargas** consulta y descarga publicaciones o multimedia desde jw.org.
+10. En **Ajustes → General** cambia el idioma de la interfaz y el tamaño de la UI. Si eliges English desde la barra superior, el idioma del contenido se ajusta a inglés cuando corresponde.
+11. Con **Actualizar programa y multimedia cada lunes** activado (por defecto), la app sincroniza automáticamente el cuaderno, las imágenes, los videos, las canciones y las publicaciones de la semana actual.
 
-## Ingeniería inversa
+## Arquitectura
 
-El detalle de lo recuperado del binario (tipos, campos, endpoints, formatos y
-lagunas) está en [`docs/REVERSE-ENGINEERING.md`](docs/REVERSE-ENGINEERING.md).
-
-Artefacto analizado:
-
+```text
+crates/jwm-core/   Lógica de dominio sin GUI
+  config.rs        Configuración
+  profiles.rs      Lectura de perfiles.txt
+  library.rs       Escaneo de biblioteca y decodificación de texto
+  lists.rs         Listas .jwlc / .jwmml / .jwlt
+  countdown.rs     Motor de cronómetro y CRONOWEB
+  bible.rs         Lector EPUB 2/3 y extracción de versículos
+  jworg.rs         Cliente de la API de jw.org
+  meeting.rs       Cuaderno semanal, publicaciones, imágenes y limpieza
+  scriptures.rs    Extracción y normalización de citas bíblicas
+  remote.rs        Servidor HTTP local de CRONOWEB
+src-tauri/         Shell Tauri 2: comandos, ventanas y medios
+ui/                Interfaz HTML/CSS/JS y ventana de salida
+samples/           EPUB de demostración
+scripts/           Scripts de empaquetado
+docs/              Documentación técnica
 ```
-JMultimedia.exe
-SHA-256 64a087cac9f8818477806de7516a38f4df72c265db87e9d946e40d6bb77eec6f
-PE x86 · IL-only · .NET Framework 4.7.2
-Assembly JMultimedia, Version=2.7.0.0
-MVID 79f7853e-3616-40c6-a2a3-f9f8458b81e3
+
+## Pruebas
+
+```bash
+cargo test -p jwm-core
+cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
+
+Las pruebas de `jwm-core` cubren configuración, perfiles, biblioteca, listas, cronómetro, servidor HTTP, EPUB, API de jw.org, cuaderno semanal, publicaciones de estudio, citas bíblicas, limpieza de reuniones antiguas y extracción de medios. Algunas pruebas usan EPUB reales si se proporcionan mediante las variables de entorno `MWB_EPUB_TEST`, `WCG_EPUB_TEST`, `W_EPUB_TEST`, `MWB_2023_EPUB_TEST` y `LFF_EPUB_TEST`.
 
 ## Licencia
 
-MIT para este código. `JMultimedia` es obra de terceros; este proyecto no
-incluye ni redistribuye sus binarios ni sus recursos.
+Este proyecto se distribuye bajo **MITNC-1.0 (MIT + No Claude License)**, una licencia tipo MIT con una restricción específica para Anthropic, PBC y sus afiliados. Consulta el archivo [`LICENSE`](LICENSE) para los términos completos.
+
+`JMultimedia` es obra de terceros; este proyecto no incluye ni redistribuye sus binarios. Las dependencias de terceros conservan sus propias licencias.

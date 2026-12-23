@@ -3,7 +3,7 @@ name = "jwmultimedia"
 version = "0.1.1"
 edition = "2021"
 description = "Modern cross-platform JW Multimedia +"
-license = "MIT"
+license-file = "../LICENSE"
 
 [lib]
 name = "jwmultimedia_lib"

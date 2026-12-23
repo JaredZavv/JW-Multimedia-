@@ -194,8 +194,8 @@ Márgenes, Num Versículo, Cita, Horizontal, Vertical.
   (`-` = verde), no la fórmula interna.
 - **Duraciones por defecto** de las partes: no están en los archivos
   inspeccionados; el ejemplo de la UI es editable y no pretende ser canónico.
-- **Grabador MP3**: identificado (NAudio + LAME) y descartado por decisión de producto.
-- **Descargas jw.org**: implementadas en la fase 3 (sección 11).
+- **Grabador MP3**: identificado en el análisis original; no forma parte de esta implementación.
+- **Descargas jw.org**: implementadas (sección 11).
 - **EPUB**: implementado en `jwm_core::bible`; ver sección 10.
 - **Recursos incrustados** (19 recursos de manifiesto) no extraídos en detalle.
 
@@ -209,7 +209,7 @@ Márgenes, Num Versículo, Cita, Horizontal, Vertical.
 | `MonitorMultimedia` / `MonitorCrono` | ventanas `visor` y `visor-crono`, cada una a su monitor |
 | `Grapevine` + CRONOWEB | `jwm_core::remote` (TcpListener, sin dependencias) |
 | VLC / WMP | `<video>`/WebKit para vista previa y `ffplay` para proyección |
-| NAudio + LAME | fuera de alcance por decisión de producto |
+| NAudio + LAME | no incluido en esta implementación |
 | EPUB `nwt_*.epub` | `jwm_core::bible` (`zip` + `quick-xml`) |
 | Descargas jw.org | `jwm_core::jworg` + `reqwest` en Tauri |
 | VLC embebido | `ffplay` (ffmpeg) en el monitor multimedia |

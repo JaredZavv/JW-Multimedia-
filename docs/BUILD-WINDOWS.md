@@ -14,8 +14,8 @@ dist/JW-Multimedia-Plus-<versión>-windows-x64-setup.exe     instalador (un solo
 dist/JW-Multimedia-Plus-<versión>-windows-x64-portable.exe  ejecutable portable
 ```
 
-El instalador es por usuario (no pide administrador), está en español e incluye
-el bootstrapper de WebView2. El ejecutable portable se puede copiar y ejecutar
+El instalador es por usuario (no pide administrador), incluye selector de idioma
+(Español / English) y el bootstrapper de WebView2. El ejecutable portable se puede copiar y ejecutar
 directamente en Windows 10/11 con WebView2 (Edge) instalado.
 
 ## Preparación (una sola vez)
@@ -27,7 +27,7 @@ cargo install cargo-xwin --locked
 
 ### LLVM (clang-cl, lld-link, llvm-lib, llvm-rc)
 
-En Fedora/Nobara se pueden extraer los RPM sin root:
+En Fedora/RHEL se pueden extraer los RPM sin root:
 
 ```bash
 mkdir -p /tmp/win-rpms ~/.local/opt/llvm-cross
@@ -52,7 +52,7 @@ done
 ## Compilar
 
 ```bash
-cd /home/jared/Projects/jwmultimedia-rs
+cd ruta/al/proyecto
 ./scripts/build-windows.sh
 ```
 
