@@ -1687,6 +1687,122 @@ fn scan_library(state: State<AppState>, base_dir: Option<String>) -> Library {
     lib
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AmbientTrack {
+    path: String,
+    title: String,
+}
+
+fn collect_audio_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    if depth > 6 {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name_text = name.to_string_lossy();
+        if name_text.starts_with('.') {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        if file_type.is_dir() {
+            if !file_type.is_symlink() {
+                collect_audio_files(&path, depth + 1, out);
+            }
+        } else if file_type.is_file() {
+            let extension = path
+                .extension()
+                .and_then(|value| value.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if matches!(
+                extension.as_str(),
+                "mp3" | "m4a" | "aac" | "flac" | "wav" | "ogg" | "oga" | "opus" | "wma"
+                    | "m4b" | "aiff" | "aif" | "alac" | "wv" | "ape" | "amr"
+            ) {
+                out.push(path);
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn random_ambient_track(
+    app: AppHandle,
+    state: State<AppState>,
+    exclude: Option<String>,
+) -> Result<AmbientTrack, String> {
+    let cfg = lock(&state.config).clone();
+    let base = state.base_dir.clone();
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for configured in [&cfg.carpeta_musica, &cfg.carpeta_canciones] {
+        if !configured.trim().is_empty() {
+            roots.push(crate::resolve_path(&base, configured));
+        }
+    }
+    roots.push(base.join("Música"));
+    roots.push(base.join("Music"));
+    if let Ok(dir) = app.path().audio_dir() {
+        roots.push(dir);
+    }
+    let mut seen_roots: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut files: Vec<PathBuf> = Vec::new();
+    for root in roots {
+        if !root.is_dir() {
+            continue;
+        }
+        let key = root.to_string_lossy().into_owned();
+        if !seen_roots.insert(key) {
+            continue;
+        }
+        collect_audio_files(&root, 0, &mut files);
+    }
+    {
+        let library = lock(&state.library);
+        for item in &library.items {
+            if matches!(item.kind, MediaKind::Audio) {
+                files.push(PathBuf::from(&item.path));
+            }
+        }
+    }
+    let mut seen_files: std::collections::HashSet<String> = std::collections::HashSet::new();
+    files.retain(|path| seen_files.insert(path.to_string_lossy().into_owned()));
+    if files.is_empty() {
+        return Err("No se encontraron canciones en la computadora".into());
+    }
+    let excluded = exclude.unwrap_or_default();
+    let filtered: Vec<PathBuf> = if files.len() > 1 {
+        files
+            .iter()
+            .filter(|path| path.to_string_lossy() != excluded)
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let pool = if filtered.is_empty() { &files } else { &filtered };
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos() as usize)
+        .unwrap_or(0);
+    let chosen = &pool[seed % pool.len()];
+    let title = chosen
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("Música ambiente")
+        .to_string();
+    Ok(AmbientTrack {
+        path: chosen.to_string_lossy().into_owned(),
+        title,
+    })
+}
+
 #[tauri::command]
 fn load_profiles(app: AppHandle, state: State<AppState>) -> Vec<Profile> {
     let imported = app_dir(&app).join("perfiles.txt");
@@ -3302,6 +3418,7 @@ pub fn run() {
             crono_set_size,
             year_text,
             scan_library,
+            random_ambient_track,
             load_profiles,
             read_song,
             open_list,

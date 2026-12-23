@@ -361,6 +361,8 @@
     "Ubicaciones que usa la aplicación para leer y guardar archivos. Déjalas vacías para usar las rutas predeterminadas.":
       "Locations the app uses to read and save files. Leave them empty to use the default paths.",
     "Música ambiente": "Background music",
+    "No se encontraron canciones en la computadora": "No songs were found on the computer",
+    "No se pudo reproducir la música ambiente": "Could not play background music",
     "Vídeos JW Library": "JW Library videos",
     "Audios JW Library": "JW Library audio",
     "Interfaz": "Interface",

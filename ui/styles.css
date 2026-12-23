@@ -919,7 +919,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
   border-radius: 10px;
   background: rgba(17, 20, 25, .9);
   color: var(--text);
-  font-size: 26px;
+  font-size: 34px;
   font-weight: 650;
   line-height: 1;
   letter-spacing: 0.015em;
@@ -1098,6 +1098,31 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
 .stage-sub { font-size: 10px; color: var(--faint); margin-top: 2px; }
 .stage-actions { display: flex; gap: 8px; }
 .stage-actions .btn { flex: 1; }
+.ambient-toggle {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.ambient-toggle svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ambient-toggle.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.ambient-toggle.active:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
 .selection-info { margin-bottom: 8px; min-width: 0; }
 .selection-info h4 {
   margin: 0 0 2px;

@@ -198,6 +198,9 @@ const state = {
   bibleQueue: [],
   bibleQueueProjectedId: null,
   bibleLoading: false,
+  ambientPlaying: false,
+  ambientLoading: false,
+  ambientTrack: "",
   monitorCount: 0,
   meetingSyncing: false,
   lastAutoSyncAttempt: 0,
@@ -1644,8 +1647,83 @@ function onVisorVideoEnded() {
   showIdleScreen().catch(() => {});
 }
 
+function updateAmbientButton() {
+  const button = $("#ambient-music-toggle");
+  if (!button) return;
+  const active = Boolean(state.ambientPlaying);
+  button.classList.toggle("active", active);
+  button.setAttribute("aria-pressed", active ? "true" : "false");
+  button.disabled = Boolean(state.ambientLoading);
+}
+
+async function startAmbientMusic(exclude = "") {
+  const audio = $("#ambient-audio");
+  if (!audio) return;
+  state.ambientLoading = true;
+  updateAmbientButton();
+  try {
+    const track = await invoke("random_ambient_track", {
+      exclude: exclude || null,
+    });
+    audio.pause();
+    audio.src = assetUrl(track.path);
+    audio.volume = 0.5;
+    audio.load();
+    state.ambientTrack = track.path;
+    await audio.play();
+    audio.volume = 0.5;
+    state.ambientPlaying = true;
+  } catch (err) {
+    state.ambientPlaying = false;
+    state.ambientTrack = "";
+    audio.pause();
+    const message = String(err || "");
+    toast(
+      message.includes("No se encontraron canciones")
+        ? T("No se encontraron canciones en la computadora")
+        : T("No se pudo reproducir la música ambiente")
+    );
+  } finally {
+    state.ambientLoading = false;
+    updateAmbientButton();
+  }
+}
+
+function toggleAmbientMusic() {
+  const audio = $("#ambient-audio");
+  if (!audio) return;
+  if (state.ambientPlaying || (!audio.paused && audio.src)) {
+    state.ambientPlaying = false;
+    audio.pause();
+    audio.currentTime = 0;
+    updateAmbientButton();
+    return;
+  }
+  startAmbientMusic("");
+}
+
 function wirePlayer() {
   const player = $("#player");
+  const ambientButton = $("#ambient-music-toggle");
+  if (ambientButton) ambientButton.onclick = toggleAmbientMusic;
+  const ambientAudio = $("#ambient-audio");
+  if (ambientAudio) {
+    ambientAudio.volume = 0.5;
+    ambientAudio.addEventListener("playing", () => {
+      ambientAudio.volume = 0.5;
+      state.ambientPlaying = true;
+      updateAmbientButton();
+    });
+    ambientAudio.addEventListener("ended", () => {
+      if (state.ambientPlaying) startAmbientMusic(state.ambientTrack);
+    });
+    ambientAudio.addEventListener("error", () => {
+      if (!state.ambientPlaying) return;
+      state.ambientPlaying = false;
+      updateAmbientButton();
+      toast(T("No se pudo reproducir la música ambiente"));
+    });
+  }
   $("#btn-play").onclick = togglePlay;
   const muteBtn = $("#btn-mute");
   if (muteBtn) muteBtn.onclick = toggleMute;
@@ -4015,6 +4093,7 @@ function mockInvoke(cmd, args = {}) {
     case "weekend_sync": return Promise.resolve({ issue: "202610", language: "S", updated: Math.floor(Date.now() / 1000), items: [] });
     case "import_files": return Promise.resolve(state.meeting || { issue: "202611", week: "Importados", language: "S", updated: Math.floor(Date.now() / 1000), items: [] });
     case "default_download_dir": return Promise.resolve("/home/jared/Descargas/JW Multimedia");
+    case "random_ambient_track": return Promise.resolve({ path: "/demo/ambient.mp3", title: "Música ambiente" });
     case "jw_query":
       return Promise.resolve({
         title: "La Biblia. Traducción del Nuevo Mundo (demo)",

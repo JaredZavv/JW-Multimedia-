@@ -729,6 +729,10 @@
 <p id="selection-meta">Elige un elemento de la biblioteca.</p>
 </div>
 <button class="btn primary wide" id="selection-project">Proyectar selección</button>
+<button aria-pressed="false" class="btn ghost wide ambient-toggle" id="ambient-music-toggle" type="button">
+<svg aria-hidden="true" viewbox="0 0 24 24"><path d="M9 18V6l10-2v12"></path><circle cx="6.5" cy="18" r="2.5"></circle><circle cx="16.5" cy="16" r="2.5"></circle></svg>
+<span data-i18n="Música ambiente">Música ambiente</span>
+</button>
 </section>
 <section class="stage-section side-timer-card">
 <div class="section-head">
@@ -801,6 +805,7 @@
 </footer>
 </div>
 <video class="hidden-player" id="player" playsinline=""></video>
+<audio class="hidden-player" id="ambient-audio" preload="auto"></audio>
 <div class="toast" id="toast"></div>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
