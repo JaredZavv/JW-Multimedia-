@@ -16,6 +16,7 @@ use walkdir::WalkDir;
 use zip::ZipArchive;
 
 use crate::config::Config;
+use crate::scriptures::{self, ScriptureRef};
 
 /// A video/media reference found in the workbook.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1961,6 +1962,94 @@ pub fn extract_images(epub: &[u8], dest: &Path) -> Result<Vec<String>, String> {
 }
 
 /// Extract only the requested image files (used for the current week).
+/// Extract the Bible references from one page of a workbook/study EPUB.
+pub fn extract_page_scriptures(epub: &[u8], page: &str) -> Result<Vec<ScriptureRef>, String> {
+    let reader = Cursor::new(epub);
+    let mut archive = ZipArchive::new(reader).map_err(|e| format!("EPUB no válido: {e}"))?;
+    let wanted = page.trim().trim_end_matches(".xhtml");
+    for index in 0..archive.len() {
+        let mut file = archive
+            .by_index(index)
+            .map_err(|e| format!("No se pudo leer el EPUB: {e}"))?;
+        let name = file
+            .name()
+            .map_err(|e| format!("EPUB no válido: {e}"))?
+            .to_string();
+        let file_name = name.rsplit('/').next().unwrap_or("");
+        let stem = file_name.trim_end_matches(".xhtml");
+        if !stem.eq_ignore_ascii_case(wanted) {
+            continue;
+        }
+        let mut text = String::new();
+        if file.read_to_string(&mut text).is_ok() {
+            return Ok(scriptures::extract_bible_references(&text));
+        }
+    }
+    Err(format!("No se encontró la página {page} en el EPUB"))
+}
+
+/// Extract the Bible references cited by the selected publication documents
+/// (for example the `wcg` pages used in the Congregation Bible Study).
+pub fn extract_publication_scriptures(
+    epub: &[u8],
+    citations: &[StudyPublicationRef],
+) -> Result<Vec<ScriptureRef>, String> {
+    if citations.is_empty() {
+        return Ok(Vec::new());
+    }
+    let reader = Cursor::new(epub);
+    let mut archive = ZipArchive::new(reader).map_err(|e| format!("EPUB no válido: {e}"))?;
+    let mut docs: Vec<(String, String)> = Vec::new();
+    for index in 0..archive.len() {
+        let mut file = archive
+            .by_index(index)
+            .map_err(|e| format!("No se pudo leer el EPUB: {e}"))?;
+        let name = file
+            .name()
+            .map_err(|e| format!("EPUB no válido: {e}"))?
+            .to_string();
+        let lower = name.to_ascii_lowercase();
+        if !(lower.ends_with(".xhtml") || lower.ends_with(".html")) {
+            continue;
+        }
+        if lower.contains("-extracted")
+            || lower.ends_with("toc.xhtml")
+            || lower.ends_with("pagenav.xhtml")
+            || lower.ends_with("cover.xhtml")
+        {
+            continue;
+        }
+        let mut text = String::new();
+        if file.read_to_string(&mut text).is_ok() {
+            docs.push((name, text));
+        }
+    }
+    let documents: Vec<PublicationDocument> = docs
+        .iter()
+        .map(|(_, text)| PublicationDocument {
+            pages: document_pages(text),
+            heading: document_heading(text),
+            title: document_title(text),
+        })
+        .collect();
+    let mut selected = vec![false; docs.len()];
+    let mut selected_order: Vec<usize> = Vec::new();
+    for citation in citations {
+        for (index, document) in documents.iter().enumerate() {
+            if document.matches(citation) && !selected[index] {
+                selected[index] = true;
+                selected_order.push(index);
+            }
+        }
+    }
+    let mut combined = String::new();
+    for index in selected_order {
+        combined.push_str(&docs[index].1);
+        combined.push('\n');
+    }
+    Ok(scriptures::extract_bible_references(&combined))
+}
+
 pub fn extract_images_named(
     epub: &[u8],
     dest: &Path,
@@ -2455,5 +2544,90 @@ mod tests {
         cleanup_old_meetings_on(&cfg, base.path(), after);
         assert!(!recent_week.join("Imagenes/current.jpg").exists());
         assert!(midweek.join("Canciones/sjjm_S_128.mp4").is_file());
+    }
+    #[test]
+    fn extracts_real_workbook_scriptures_when_provided() {
+        let Ok(path) = std::env::var("MWB_EPUB_TEST") else {
+            return;
+        };
+        let bytes = std::fs::read(path).expect("read workbook");
+        let weeks = weeks_from_epub(&bytes, "202611").expect("parse weeks");
+        let week = week_for_date(&weeks, NaiveDate::from_ymd_opt(2026, 12, 22).unwrap())
+            .expect("current week");
+        let refs = extract_page_scriptures(&bytes, &week.page).expect("page scriptures");
+        assert!(refs.len() >= 8, "references: {refs:?}");
+        assert!(refs
+            .iter()
+            .any(|r| r.book == "Ezequiel" && r.chapter == 7 && r.start_verse == Some(3)));
+        assert!(refs
+            .iter()
+            .any(|r| r.book == "Ezequiel" && r.chapter == 7 && r.start_verse == Some(10)));
+        assert!(refs
+            .iter()
+            .any(|r| r.book == "Proverbios" && r.chapter == 27 && r.start_verse == Some(11)));
+    }
+
+    #[test]
+    fn extracts_real_publication_scriptures_when_provided() {
+        let Ok(path) = std::env::var("WCG_EPUB_TEST") else {
+            return;
+        };
+        let bytes = std::fs::read(path).expect("read publication");
+        let citations = vec![
+            StudyPublicationRef {
+                publication: "wcg".into(),
+                first_page: 102,
+                last_page: 103,
+                number: None,
+                title: String::new(),
+            },
+            StudyPublicationRef {
+                publication: "wcg".into(),
+                first_page: 104,
+                last_page: 105,
+                number: None,
+                title: String::new(),
+            },
+            StudyPublicationRef {
+                publication: "wcg".into(),
+                first_page: 106,
+                last_page: 109,
+                number: None,
+                title: String::new(),
+            },
+        ];
+        let refs = extract_publication_scriptures(&bytes, &citations).expect("scriptures");
+        assert!(refs.len() >= 8, "references: {refs:?}");
+        assert!(refs.iter().any(|r| {
+            r.book == "1 Samuel" && r.chapter == 13 && r.start_verse == Some(2)
+        }));
+        assert!(refs.iter().any(|r| {
+            r.book == "1 Samuel" && r.chapter == 14 && r.start_verse == Some(1) && r.end_verse == Some(15)
+        }));
+        assert!(refs.iter().any(|r| {
+            r.book == "2 Samuel" && r.chapter == 1 && r.start_verse == Some(17) && r.end_verse == Some(27)
+        }));
+    }
+
+    #[test]
+    fn extracts_real_watchtower_scriptures_when_provided() {
+        let Ok(path) = std::env::var("W_EPUB_TEST") else {
+            return;
+        };
+        let bytes = std::fs::read(path).expect("read watchtower");
+        let weeks = study_weeks_from_epub(&bytes, "202610").expect("parse study weeks");
+        let week = study_week_for_date(&weeks, NaiveDate::from_ymd_opt(2026, 12, 21).unwrap())
+            .expect("study week");
+        let refs = extract_page_scriptures(&bytes, &week.page).expect("page scriptures");
+        assert!(refs.len() >= 10, "references: {refs:?}");
+        assert!(refs.iter().any(|r| {
+            r.book == "Eclesiastés" && r.chapter == 4 && r.start_verse == Some(12)
+        }));
+        assert!(refs.iter().any(|r| {
+            r.book == "Daniel" && r.chapter == 1 && r.start_verse == Some(3) && r.end_verse == Some(6)
+        }));
+        assert!(refs.iter().any(|r| {
+            r.book == "Hebreos" && r.chapter == 13 && r.start_verse == Some(5)
+        }));
     }
 }

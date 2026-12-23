@@ -20,7 +20,7 @@ VLC y sin DevExpress, con un binario ligero (WebView del sistema).
 | CRONOWEB | ✅ | Servidor HTTP local compatible (`/comandos/?comando=crono&token=…`) + página remota |
 | Perfiles / idiomas | ✅ | Lectura de `perfiles.txt`; selector Español/English en la barra superior |
 | Listas `.jwlc/.jwmml/.jwlt` | ⚠️ | Lector tolerante (JSON o rutas por línea); formato binario sin confirmar |
-| Biblia EPUB | ✅ | Descarga automática del EPUB `nwt`; índice, capítulos, versículos y proyección por rango |
+| Biblia EPUB | ✅ | Descarga automática del EPUB `nwt`; índice, capítulos, versículos, textos sugeridos de la reunión y proyección por rango |
 | Descargas jw.org | ✅ | Consulta `GETPUBMEDIALINKS`, presets y descarga con progreso |
 | Migración clásica | ✅ | Importa `perfiles.txt` desde la instalación antigua |
 | Grabador MP3 | — | Fuera de alcance (decisión de producto) |
@@ -28,7 +28,7 @@ VLC y sin DevExpress, con un binario ligero (WebView del sistema).
 ## Arquitectura
 
 ```
-crates/jwm-core      Dominio puro, sin GUI (48 tests)
+crates/jwm-core      Dominio puro, sin GUI (52 tests)
   config.rs          Modelo de configuración (espejo de ConfigData, 65 campos)
   profiles.rs        perfiles.txt (pipe-separated, BOM UTF-8)
   library.rs         Escaneo + decodificación UTF-8/UTF-16
@@ -46,9 +46,9 @@ La UI también funciona **en un navegador** con un backend simulado
 
 ## Verificado
 
-- `cargo test -p jwm-core`: **48 tests** (config, perfiles, biblioteca, listas,
-  cronómetro, servidor HTTP, EPUB, API de jw.org, cuaderno semanal, limpieza de
-  reuniones antiguas y extensiones de medios).
+- `cargo test -p jwm-core`: **52 tests** (config, perfiles, biblioteca, listas,
+  cronómetro, servidor HTTP, EPUB, API de jw.org, cuaderno semanal, citas
+  bíblicas por semana, limpieza de reuniones antiguas y extensiones de medios).
 - `cargo build --release`: ~21 MB de binario (sin .NET, sin VLC).
 - Biblia probada con el **EPUB real** `nwt_S.epub` (14,9 MB): 1.590 entradas de
   índice, 1.189 capítulos y 30.964 versículos, sin errores de lectura. Los

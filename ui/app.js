@@ -116,6 +116,7 @@ function rerenderLocalizedUi() {
     if (title) title.textContent = T("Sin capítulo");
   }
   updateBibleQueueCard();
+  renderBibleSuggestions();
   if (state.song) renderSongPreview(state.song);
   populateJwLanguageSelect($("#cfg-jwlang"), $("#cfg-jwlang")?.value || state.config.jwLanguage || "S");
   populateJwLanguageSelect($("#jw-lang"), $("#jw-lang")?.value || state.config.jwLanguage || "S");
@@ -198,6 +199,7 @@ const state = {
   bibleQueue: [],
   bibleQueueProjectedId: null,
   bibleLoading: false,
+  bibleSuggestionSection: null,
   ambientPlaying: false,
   ambientLoading: false,
   ambientTrack: "",
@@ -370,8 +372,9 @@ function setView(view) {
   if (view === "ajustes") {
     loadMonitors().then(fillSettings);
   }
-  if (view === "biblia" && !bibleInfo && !state.bibleLoading) {
-    openBible().catch(() => {});
+  if (view === "biblia") {
+    renderBibleSuggestions();
+    if (!bibleInfo && !state.bibleLoading) openBible().catch(() => {});
   }
   if (view === "texto") {
     requestAnimationFrame(scalePreviewFrame);
@@ -807,9 +810,11 @@ function renderChips() {
   $$("#group-chips .chip").forEach((chip) => {
     chip.onclick = () => {
       state.group = chip.dataset.group;
+      state.bibleSuggestionSection = state.group === "Fin de semana" ? "fin-semana" : "entre-semana";
       renderChips();
       renderGrid();
       updateLibrarySummary();
+      renderBibleSuggestions();
     };
   });
 }
@@ -1060,6 +1065,7 @@ function renderSelectionInfo() {
 
 async function selectItem(item) {
   state.selected = item;
+  syncBibleSectionForItem(item);
   renderGrid();
   renderSongs();
   const isSong = isSongItem(item);
@@ -1157,6 +1163,7 @@ function hasProjectedVisual() {
 async function projectItem(item) {
   if (!item) return toast(T("Selecciona algo primero"));
   if (blockProjectionForAmbient()) return;
+  syncBibleSectionForItem(item);
   let payload;
   if (isSongItem(item) && item.extension === "txt") {
     projectedVideoPath = null;
@@ -1411,6 +1418,7 @@ async function loadMeetingManifest() {
   renderGrid();
   updateLibrarySummary();
   refreshMeetingStatus();
+  renderBibleSuggestions();
   loadVideoMetadata().catch(() => {});
 }
 
@@ -1439,6 +1447,7 @@ async function syncMeeting(silent = false) {
     renderMeetingSongs();
     renderWeekendSongs();
     refreshMeetingStatus();
+    renderBibleSuggestions();
     if (!silent) {
       const errors = results
         .filter((result) => result.status === "rejected")
@@ -1483,7 +1492,12 @@ function manifestCoversDate(manifest, isoDate) {
 // not on a rolling 7-day timer (which misses the Monday week change).
 function meetingManifestOutdated(now = new Date()) {
   const today = localIsoDate(now);
-  return !manifestCoversDate(state.meeting, today) || !manifestCoversDate(state.weekend, today);
+  return (
+    !manifestCoversDate(state.meeting, today) ||
+    !manifestCoversDate(state.weekend, today) ||
+    state.meeting?.scriptureVersion !== 1 ||
+    state.weekend?.scriptureVersion !== 1
+  );
 }
 
 function autoSyncMeeting(force = false) {
@@ -1906,6 +1920,8 @@ function renderCronoSections() {
 async function switchCronoSection(id) {
   if (id === state.cronoSection || !state.cronoAssignments[id]) return;
   state.cronoSection = id;
+  state.bibleSuggestionSection = id;
+  renderBibleSuggestions();
   state.assignments = state.cronoAssignments[id];
   state.cronoStale = true;
   persistCronoAssignments();
@@ -2593,20 +2609,81 @@ function persistBibleQueue() {
   }
 }
 
+const BIBLE_BOOK_HEADING_KEYS = new Set(
+  [
+    "Génesis", "Éxodo", "Levítico", "Números", "Deuteronomio", "Josué",
+    "Jueces", "Rut", "1 Samuel", "2 Samuel", "1 Reyes", "2 Reyes",
+    "1 Crónicas", "2 Crónicas", "Esdras", "Nehemías", "Ester", "Job",
+    "Salmos", "Proverbios", "Eclesiastés", "Cantar de los Cantares",
+    "El Cantar de los Cantares", "Isaías", "Jeremías", "Lamentaciones",
+    "Ezequiel", "Daniel", "Oseas", "Joel", "Amós", "Abdías", "Jonás",
+    "Miqueas", "Nahúm", "Habacuc", "Sofonías", "Ageo", "Zacarías",
+    "Malaquías", "Mateo", "Marcos", "Lucas", "Juan", "Hechos",
+    "Hechos de los Apóstoles", "Romanos", "1 Corintios", "2 Corintios",
+    "Gálatas", "Efesios", "Filipenses", "Colosenses", "1 Tesalonicenses",
+    "2 Tesalonicenses", "1 Timoteo", "2 Timoteo", "Tito", "Filemón",
+    "Hebreos", "Santiago", "1 Pedro", "2 Pedro", "1 Juan", "2 Juan",
+    "3 Juan", "Judas", "Apocalipsis",
+    "Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Joshua",
+    "Judges", "Ruth", "1 Samuel", "2 Samuel", "1 Kings", "2 Kings",
+    "1 Chronicles", "2 Chronicles", "Ezra", "Nehemiah", "Esther", "Job",
+    "Psalms", "Proverbs", "Ecclesiastes", "Song of Solomon", "Isaiah",
+    "Jeremiah", "Lamentations", "Ezekiel", "Daniel", "Hosea", "Joel",
+    "Amos", "Obadiah", "Jonah", "Micah", "Nahum", "Habakkuk", "Zephaniah",
+    "Haggai", "Zechariah", "Malachi", "Matthew", "Mark", "Luke", "John",
+    "Acts", "Romans", "1 Corinthians", "2 Corinthians", "Galatians",
+    "Ephesians", "Philippians", "Colossians", "1 Thessalonians",
+    "2 Thessalonians", "1 Timothy", "2 Timothy", "Titus", "Philemon",
+    "Hebrews", "James", "1 Peter", "2 Peter", "1 John", "2 John", "3 John",
+    "Jude", "Revelation",
+  ].map((name) => foldText(name))
+);
+
+function isBibleBookHeading(label) {
+  const text = String(label || "").trim();
+  if (!text) return false;
+  return BIBLE_BOOK_HEADING_KEYS.has(foldText(text));
+}
+
 function buildBibleBooks() {
   const groups = new Map();
+  const headings = new Map();
   if (!bibleInfo) return [];
   for (const entry of bibleInfo.toc) {
     const display = entry.display || entry.title || "";
     const parts = display.split(" · ").map((part) => part.trim()).filter(Boolean);
-    if (parts.length < 2) continue;
-    if (!/^\d+$/.test(String(entry.title).trim())) continue;
-    const book = parts[0];
-    if (!groups.has(book)) groups.set(book, []);
-    groups.get(book).push(entry);
+    if (
+      parts.length >= 2 &&
+      /^\d+$/.test(String(entry.title).trim())
+    ) {
+      const book = parts[0];
+      if (!groups.has(book)) groups.set(book, []);
+      groups.get(book).push(entry);
+      continue;
+    }
+    if (
+      Number(entry.level) === 1 &&
+      parts.length < 2 &&
+      isBibleBookHeading(display)
+    ) {
+      if (!groups.has(display)) groups.set(display, []);
+      headings.set(display, entry);
+    }
   }
   const books = [];
   for (const [name, entries] of groups) {
+    if (!entries.length) {
+      const heading = headings.get(name);
+      if (heading) {
+        entries.push({
+          ...heading,
+          title: "1",
+          display: `${name} · 1`,
+          anchor: heading.anchor || "",
+        });
+      }
+    }
+    if (!entries.length) continue;
     entries.sort((left, right) => Number(left.title) - Number(right.title));
     books.push({ name, entries });
   }
@@ -2688,6 +2765,7 @@ async function openBible() {
       };
     }
     bibleBooks = buildBibleBooks();
+    renderBibleSuggestions();
     if (status) {
       status.textContent = T("{books} libros · {documents} documentos", {
         books: bibleBooks.length,
@@ -2719,6 +2797,219 @@ function foldText(value) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+}
+
+function syncBibleSectionForItem(item) {
+  if (!item?.path) return;
+  const inMidweek = (state.meeting?.items || []).some((entry) => entry.path === item.path);
+  const inWeekend = (state.weekend?.items || []).some((entry) => entry.path === item.path);
+  let section = null;
+  if (inWeekend && !inMidweek) section = "fin-semana";
+  else if (inMidweek && !inWeekend) section = "entre-semana";
+  else if (inMidweek && inWeekend) {
+    section = state.group === "Fin de semana" ? "fin-semana" : "entre-semana";
+  }
+  if (!section) return;
+  state.bibleSuggestionSection = section;
+  if (state.view === "biblia") renderBibleSuggestions();
+}
+
+function activeBibleSuggestionSection() {
+  if (state.bibleSuggestionSection) return state.bibleSuggestionSection;
+  return state.group === "Fin de semana" ? "fin-semana" : "entre-semana";
+}
+
+function findScriptureBook(reference) {
+  const wanted = foldText(reference?.book || "");
+  if (wanted) {
+    const exact = bibleBooks.find((book) => foldText(book.name) === wanted);
+    if (exact) return exact;
+    const loose = bibleBooks.find((book) => {
+      const name = foldText(book.name).replace(/^el /, "");
+      const target = wanted.replace(/^el /, "");
+      return name.startsWith(target) || target.startsWith(name);
+    });
+    if (loose) return loose;
+  }
+  const index = Number(reference?.bookIndex);
+  if (Number.isInteger(index) && index >= 0 && bibleBooks[index]) return bibleBooks[index];
+  return null;
+}
+
+function scriptureReferenceLabel(reference) {
+  const book = findScriptureBook(reference)?.name || reference?.book || T("Biblia");
+  const chapter = Number(reference?.chapter) || 0;
+  const hasVerse =
+    reference?.startVerse !== null && reference?.startVerse !== undefined;
+  if (!hasVerse) return `${book} ${chapter}`.trim();
+  const start = Number(reference.startVerse);
+  const end =
+    reference?.endVerse !== null && reference?.endVerse !== undefined
+      ? Number(reference.endVerse)
+      : start;
+  return `${book} ${chapter}:${start}${end !== start ? `-${end}` : ""}`;
+}
+
+function scriptureGroupsFor(section) {
+  const manifest = section === "fin-semana" ? state.weekend : state.meeting;
+  const groups = Array.isArray(manifest?.scriptureGroups) ? manifest.scriptureGroups : [];
+  return groups.filter(
+    (group) => group && Array.isArray(group.references) && group.references.length
+  );
+}
+
+function renderBibleSuggestions() {
+  const tabs = $("#bible-suggestion-tabs");
+  const list = $("#bible-suggestion-list");
+  if (!tabs || !list) return;
+  const section = activeBibleSuggestionSection();
+  const sections = [
+    ["entre-semana", "Entre semana"],
+    ["fin-semana", "Fin de semana"],
+  ];
+  tabs.innerHTML = sections
+    .map(([id, label]) => {
+      const groups = scriptureGroupsFor(id);
+      const count = groups.reduce((total, group) => total + group.references.length, 0);
+      return `<button class="chip ${section === id ? "active" : ""}" data-bible-section="${id}" role="tab" aria-selected="${section === id ? "true" : "false"}">${esc(T(label))}<span class="chip-count">${count}</span></button>`;
+    })
+    .join("");
+  $$("#bible-suggestion-tabs .chip").forEach((chip) => {
+    chip.onclick = () => {
+      state.bibleSuggestionSection = chip.dataset.bibleSection;
+      renderBibleSuggestions();
+    };
+  });
+
+  const groups = scriptureGroupsFor(section);
+  if (!groups.length) {
+    list.innerHTML = `<div class="bible-suggest-empty">${esc(T("Sin textos bíblicos para esta reunión."))}</div>`;
+    return;
+  }
+  const titles = {
+    activity: "Guía de actividades",
+    study: "Estudio bíblico",
+    watchtower: "La Atalaya",
+  };
+  list.innerHTML = groups
+    .map((group) => {
+      const rows = group.references
+        .map((reference, index) => {
+          const label = scriptureReferenceLabel(reference);
+          return `<div class="scripture-row" data-group="${esc(group.key)}" data-index="${index}">
+            <button class="scripture-load" title="${esc(label)}" type="button">${esc(label)}</button>
+            <button class="btn primary small scripture-project" type="button">${esc(T("Proyectar"))}</button>
+          </div>`;
+        })
+        .join("");
+      return `<div class="scripture-group">
+        <div class="scripture-group-title"><span>${esc(T(titles[group.key] || group.key))}</span><span>${group.references.length}</span></div>
+        ${rows}
+      </div>`;
+    })
+    .join("");
+  $$("#bible-suggestion-list .scripture-row").forEach((row) => {
+    const group = groups.find((entry) => entry.key === row.dataset.group);
+    const reference = group?.references[Number(row.dataset.index)];
+    if (!reference) return;
+    const loadButton = row.querySelector(".scripture-load");
+    const projectButton = row.querySelector(".scripture-project");
+    if (loadButton) loadButton.onclick = () => loadSuggestedScripture(reference);
+    if (projectButton) projectButton.onclick = () => projectSuggestedScripture(reference);
+  });
+}
+
+async function scriptureReadingForRef(reference) {
+  const book = findScriptureBook(reference);
+  if (!book) throw new Error(T("No se encontró el libro en la Biblia"));
+  const chapterNumber = Number(reference.chapter);
+  const entry = book.entries.find(
+    (candidate) => Number(String(candidate.title).trim()) === chapterNumber
+  );
+  if (!entry) throw new Error(T("No se encontró el capítulo en la Biblia"));
+  const section = await invoke("bible_read", { href: entry.href });
+  const hasVerse =
+    reference.startVerse !== null && reference.startVerse !== undefined;
+  let body = "";
+  let range = null;
+  if (hasVerse) {
+    const from = Number(reference.startVerse);
+    const end =
+      reference.endVerse !== null && reference.endVerse !== undefined
+        ? Number(reference.endVerse)
+        : from;
+    const to = Math.max(from, end);
+    range = { from, to };
+    const verses = (section.verses || []).filter(
+      (verse) => verse.number >= from && verse.number <= to
+    );
+    if (verses.length) body = verses.map((verse) => `${verse.number} ${verse.text}`).join("\n");
+  }
+  if (!body) body = section.text || (section.paragraphs || []).join("\n\n");
+  return {
+    book,
+    entry,
+    section,
+    range,
+    label: scriptureReferenceLabel(reference),
+    body,
+  };
+}
+
+function applyScriptureReadingToReader(reading) {
+  bibleSection = reading.section;
+  bibleEntry = reading.entry;
+  state.bibleBook = reading.book.name;
+  renderBibleBooks();
+  renderBibleChapters();
+  renderBibleSection();
+  if (reading.range) {
+    $("#bible-range").value =
+      reading.range.from === reading.range.to
+        ? String(reading.range.from)
+        : `${reading.range.from}-${reading.range.to}`;
+    applyBibleRange();
+  }
+}
+
+async function loadSuggestedScripture(reference) {
+  if (!reference) return;
+  try {
+    const reading = await scriptureReadingForRef(reference);
+    applyScriptureReadingToReader(reading);
+  } catch (err) {
+    toast(String(err));
+  }
+}
+
+async function projectSuggestedScripture(reference) {
+  if (!reference) return;
+  if (blockProjectionForAmbient()) return;
+  try {
+    const reading = await scriptureReadingForRef(reference);
+    applyScriptureReadingToReader(reading);
+    const template = (state.config?.textTemplates || []).find(
+      (entry) => entry.id === "default-bible"
+    );
+    await invoke("visor_show", {
+      payload: {
+        kind: "song",
+        title: reading.label,
+        body: reading.body,
+        accent: "#5EEAD4",
+        style: template ? templateStyle(template) : undefined,
+      },
+    });
+    state.projectedItem = null;
+    state.projectedTemplateId = null;
+    clearBibleQueueProjection();
+    updateProjectButton();
+    updateTextProjectButton();
+    updateBibleQueueCard();
+    toast(T("Lectura proyectada"));
+  } catch (err) {
+    toast(String(err));
+  }
 }
 
 async function selectBibleEntry(entry) {

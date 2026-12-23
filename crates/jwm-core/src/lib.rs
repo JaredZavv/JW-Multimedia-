@@ -15,6 +15,7 @@ pub mod lists;
 pub mod meeting;
 pub mod profiles;
 pub mod remote;
+pub mod scriptures;
 
 pub use bible::{BibleVerse, EpubBook, EpubInfo, Section, TocEntry};
 pub use config::{BibleConfig, Color, Config, CountdownDisplay, TextTemplate};
@@ -24,3 +25,4 @@ pub use library::{scan, Library, MediaItem, MediaKind};
 pub use lists::parse_list_file;
 pub use profiles::{load_profiles, Profile};
 pub use remote::{RemoteHandle, RemoteState};
+pub use scriptures::{ScriptureGroup, ScriptureRef};

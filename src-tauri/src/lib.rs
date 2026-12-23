@@ -13,6 +13,7 @@ use jwm_core::jworg::{self, JwItem, JwResult};
 use jwm_core::library::{self, Library, MediaKind};
 use jwm_core::lists::{self, ParsedList};
 use jwm_core::meeting;
+use jwm_core::scriptures::{ScriptureGroup, ScriptureRef};
 use jwm_core::profiles::{self, Profile};
 use jwm_core::remote::{self, RemoteHandle, RemoteState};
 use jwm_core::Config;
@@ -327,6 +328,12 @@ pub struct MeetingManifest {
     pub items: Vec<MeetingItem>,
     #[serde(default)]
     pub parts: Vec<meeting::TimerPart>,
+    #[serde(default)]
+    pub scripture_groups: Vec<ScriptureGroup>,
+    /// Version of the scripture suggestion data; bumped when the extractor
+    /// changes so existing manifests refresh on startup.
+    #[serde(default)]
+    pub scripture_version: u32,
 }
 
 fn fetch_items(
@@ -652,6 +659,17 @@ fn sync_meeting_impl(
         });
     }
 
+    let mut scripture_groups: Vec<ScriptureGroup> = Vec::new();
+    if let Ok(references) = meeting::extract_page_scriptures(&epub_bytes, &week.page) {
+        if !references.is_empty() {
+            scripture_groups.push(ScriptureGroup {
+                key: "activity".into(),
+                references,
+            });
+        }
+    }
+    let mut study_scriptures: Vec<ScriptureRef> = Vec::new();
+
     // Images used by the Congregation Bible Study. The publication symbol and
     // page references come from this week's workbook citations, so a different
     // book or a revised edition is picked up without code changes.
@@ -679,6 +697,15 @@ fn sync_meeting_impl(
                     continue;
                 }
             };
+        if let Ok(references) =
+            meeting::extract_publication_scriptures(&publication_epub, &citations)
+        {
+            for reference in references {
+                if !study_scriptures.contains(&reference) {
+                    study_scriptures.push(reference);
+                }
+            }
+        }
         match meeting::extract_publication_images(&publication_epub, &images_dir, &citations) {
             Ok(images) => {
                 for image in images {
@@ -711,6 +738,12 @@ fn sync_meeting_impl(
                 );
             }
         }
+    }
+    if !study_scriptures.is_empty() {
+        scripture_groups.push(ScriptureGroup {
+            key: "study".into(),
+            references: study_scriptures,
+        });
     }
     let quality = cfg.calidad_descarga_multimedia.trim().to_ascii_lowercase();
     let allow_audio = cfg.mostrar_audiodescripciones;
@@ -1004,6 +1037,8 @@ fn sync_meeting_impl(
         updated: now_secs(),
         items,
         parts: week.parts.clone(),
+        scripture_groups,
+        scripture_version: 1,
     };
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
     fs::write(root.join(".reunion.json"), text)
@@ -1246,6 +1281,13 @@ fn sync_weekend_impl(
     let cache_path = cache_dir.join(format!("w_{language}_{issue}.epub"));
     let bytes = fs::read(&cache_path)
         .map_err(|e| format!("No se pudo leer el EPUB de fin de semana: {e}"))?;
+    let scripture_groups = match meeting::extract_page_scriptures(&bytes, &week.page) {
+        Ok(references) if !references.is_empty() => vec![ScriptureGroup {
+            key: "watchtower".into(),
+            references,
+        }],
+        _ => Vec::new(),
+    };
     let image_names = meeting::extract_images_named(&bytes, &images_dir, &week.images)
         .map_err(|e| format!("No se pudieron extraer las imágenes: {e}"))?;
     for name in image_names {
@@ -1354,6 +1396,8 @@ fn sync_weekend_impl(
         updated: now_secs(),
         items,
         parts: week.parts.clone(),
+        scripture_groups,
+        scripture_version: 1,
     };
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
     fs::write(root.join(".reunion.json"), text)
@@ -1406,6 +1450,8 @@ fn import_files_impl(
             updated: now_secs(),
             items: Vec::new(),
             parts: Vec::new(),
+            scripture_groups: Vec::new(),
+            scripture_version: 1,
         });
     if manifest.issue.trim().is_empty() {
         manifest.issue = meeting::current_mwb_issue();
@@ -3557,6 +3603,8 @@ mod tests {
             updated: 0,
             items: Vec::new(),
             parts: Vec::new(),
+            scripture_groups: Vec::new(),
+            scripture_version: 1,
         };
         fs::write(
             root.join(".reunion.json"),
