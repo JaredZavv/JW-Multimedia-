@@ -1124,8 +1124,33 @@ async function stopProjection() {
   updateTextProjectButton();
 }
 
+function ambientMusicActive() {
+  const media = $("#ambient-audio");
+  return Boolean(
+    state.ambientPlaying ||
+    state.ambientLoading ||
+    (media && media.src && !media.paused && !media.ended)
+  );
+}
+
+function blockProjectionForAmbient() {
+  if (!ambientMusicActive()) return false;
+  toast(T("Apaga la música ambiente antes de proyectar"));
+  return true;
+}
+
+function hasActiveProjection() {
+  return Boolean(
+    state.projectedItem ||
+    state.projectedTemplateId ||
+    state.bibleQueueProjectedId ||
+    projectedVideoPath
+  );
+}
+
 async function projectItem(item) {
   if (!item) return toast(T("Selecciona algo primero"));
+  if (blockProjectionForAmbient()) return;
   let payload;
   if (isSongItem(item) && item.extension === "txt") {
     projectedVideoPath = null;
@@ -1665,6 +1690,7 @@ async function startAmbientMusic(exclude = "") {
     const track = await invoke("random_ambient_track", {
       exclude: exclude || null,
     });
+    if (hasActiveProjection()) await stopProjection();
     audio.pause();
     audio.removeAttribute("poster");
     audio.src = assetUrl(track.path);
@@ -2868,6 +2894,7 @@ async function projectBibleQueue() {
     toast(T("Lectura detenida. Puedes proyectar la siguiente."));
     return;
   }
+  if (blockProjectionForAmbient()) return;
   const template = (state.config?.textTemplates || []).find(
     (entry) => entry.id === "default-bible"
   );
@@ -3410,6 +3437,7 @@ async function projectTextTemplate() {
     updateTextProjectButton();
     return;
   }
+  if (blockProjectionForAmbient()) return;
   try {
     await invoke("visor_show", {
       payload: {
