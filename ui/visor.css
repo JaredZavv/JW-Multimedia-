@@ -1,0 +1,210 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
+body {
+  font-family: ui-sans-serif, system-ui, "Segoe UI", "Inter", "Noto Sans", sans-serif;
+  color: #fff;
+}
+
+.stage { position: fixed; inset: 0; display: grid; place-items: center; }
+#bg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: contain; opacity: 0; transition: opacity .5s ease;
+  background: #000;
+}
+#bg.visible { opacity: 1; }
+/* Lyrics use the image as a muted backdrop so the text stays readable. */
+body.mode-lyrics #bg.visible { opacity: .35; }
+body.mode-lyrics.text-bg #bg.visible { opacity: .6; }
+#crono-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; opacity: 0; z-index: 0;
+  filter: brightness(.45) blur(1px); transform: scale(1.04);
+  transition: opacity .7s ease, transform .7s ease;
+}
+/* Video posters usually contain titles/text; blur them into a backdrop so
+   they never compete with the countdown digits. */
+#crono-bg.poster {
+  filter: brightness(.32) blur(12px) saturate(.9);
+  transform: scale(1.08);
+}
+#crono-bg.visible { opacity: 1; transform: scale(1); }
+body:not(.mode-timer) #crono-bg { display: none; }
+#video {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: contain; background: #000; display: none; z-index: 0;
+}
+body.mode-video #video { display: block; }
+/* Last decoded frame shown while a seek is being applied, so the output
+   transitions smoothly instead of flashing black. */
+.freeze {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; transition: opacity .22s ease; pointer-events: none;
+  z-index: 1; background: #000;
+}
+.freeze.show { opacity: 1; }
+.fade {
+  position: fixed; inset: 0; background: #000; opacity: 0;
+  pointer-events: none; z-index: 20; transition: opacity .3s ease;
+}
+.fade.show { opacity: 1; }
+
+.lyrics {
+  position: relative; z-index: 2; display: none;
+  width: min(1500px, 86vw); max-height: 82vh; text-align: center;
+  padding: 2vh 2vw;
+}
+body.mode-lyrics .lyrics { display: block; }
+.kicker {
+  font-size: clamp(12px, 1.1vw, 18px); letter-spacing: .22em;
+  text-transform: uppercase; color: #9db8e8; margin-bottom: 1.2vh;
+}
+.lyrics h1 {
+  font-size: clamp(30px, 3.6vw, 66px); line-height: 1.08;
+  letter-spacing: -0.025em; margin: 0 0 3.2vh; font-weight: 800;
+}
+.lyrics pre {
+  margin: 0; font-family: inherit; white-space: pre-wrap;
+  font-size: clamp(20px, 2.15vw, 42px); line-height: 1.55;
+  color: #f2f2f7; text-shadow: 0 2px 26px rgba(0,0,0,.65);
+}
+.lyrics.long pre { font-size: clamp(18px, 1.75vw, 34px); }
+.lyrics.verylong pre { font-size: clamp(16px, 1.4vw, 27px); }
+
+.timer { position: relative; z-index: 2; display: none; text-align: center; }
+body.mode-timer .timer { display: block; }
+.timer-name {
+  font-size: clamp(16px, 1.35vw, 30px); color: #c9c9d6; font-weight: 600;
+  margin-bottom: 1.2vh; letter-spacing: -0.01em;
+}
+.timer-value {
+  font-size: var(--timer-size, 96px); font-weight: 800;
+  letter-spacing: -0.055em; line-height: .95; font-variant-numeric: tabular-nums;
+  text-shadow: 0 16px 60px rgba(0,0,0,.75);
+}
+.timer-offset {
+  display: inline-block; margin-top: 1.8vh; padding: .4em 1.1em;
+  border-radius: 999px; font-size: clamp(14px, 1.05vw, 22px);
+  font-variant-numeric: tabular-nums; background: rgba(255,255,255,.08);
+  color: #d6d6e2;
+}
+.timer-offset.green { background: rgba(34,197,94,.18); color: #86efac; }
+.timer-offset.red { background: rgba(239,68,68,.2); color: #fca5a5; }
+
+body.mode-blank .lyrics, body.mode-blank .timer { display: none; }
+
+.video-error {
+  display: none;
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  padding: 1.4em 2em;
+  border-radius: 14px;
+  background: rgba(20, 20, 28, .9);
+  border: 1px solid rgba(255,255,255,.15);
+  font-size: clamp(16px, 1.5vw, 26px);
+}
+.video-error span { display: block; margin-top: .5em; font-size: .65em; color: #b9b9c8; }
+body.video-error .video-error { display: block; }
+body.video-error #video { opacity: 0; }
+
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(14px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+.lyrics.enter, .timer.enter, .idle.enter { animation: riseIn .45s cubic-bezier(.2,.7,.2,1); }
+.size-value { font-size: 11px; color: var(--muted); min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+
+
+.idle {
+  position: relative; z-index: 2; display: none; text-align: center;
+}
+body.mode-idle .idle { display: block; }
+.idle-logo {
+  width: 120px; height: 120px; margin: 0 auto 24px; border-radius: 18px;
+  display: grid; place-items: center; font-size: 44px; font-weight: 800;
+  color: #ffffff; background: #555555;
+  box-shadow: none;
+}
+.idle h1 { margin: 0; font-size: clamp(28px, 3.4vw, 64px); letter-spacing: -.03em; }
+.idle p { margin: 12px 0 0; font-size: clamp(14px, 1.2vw, 22px); color: #9a9aaa; }
+
+
+
+/* Alert / overrun on the countdown output */
+@keyframes timerAlertBlink {
+  50% { opacity: .25; }
+}
+.timer.alert .timer-value { animation: timerAlertBlink .85s steps(2, start) infinite; }
+body.mode-timer.timer-over { background: #8e3030; }
+body.mode-timer.timer-over .stage { background: #8e3030; }
+body.mode-timer.timer-over #crono-bg { opacity: .18; }
+
+/* "Ver multimedia": mirror the multimedia projection on the countdown output
+   while keeping a compact clock overlay in the bottom-right corner. */
+body.mirror #crono-bg { display: none; }
+body.mirror-secondary .video-error { display: none; }
+body.mirror-show .timer {
+  display: block;
+  position: fixed;
+  right: clamp(14px, 1.8vw, 36px);
+  bottom: clamp(14px, 1.8vw, 36px);
+  z-index: 30;
+  text-align: right;
+  padding: .5em .9em .6em;
+  border-radius: 16px;
+  background: rgba(8, 10, 16, .74);
+  border: 1px solid rgba(255,255,255,.14);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 38px rgba(0,0,0,.5);
+  max-width: 46vw;
+}
+body.mirror-show .timer-name {
+  font-size: clamp(11px, .85vw, 16px);
+  margin-bottom: .25em;
+  color: #d6d6e2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 38vw;
+  margin-left: auto;
+}
+body.mirror-show .timer-value {
+  font-size: clamp(26px, calc(var(--timer-size, 64px) * 0.95), 220px) !important;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  text-shadow: 0 6px 24px rgba(0,0,0,.6);
+}
+body.mirror-show .timer-offset {
+  margin-top: .45em;
+  padding: .28em .8em;
+  font-size: clamp(11px, .82vw, 16px);
+}
+body.mirror-show .timer.over {
+  background: rgba(150, 45, 45, .92);
+  border-color: rgba(255,140,140,.45);
+}
+
+/* Size indicator shown while resizing the countdown with the mouse wheel. */
+.size-toast {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(16px, 3vh, 36px);
+  transform: translate(-50%, 10px);
+  z-index: 60;
+  padding: .45em 1em;
+  border-radius: 999px;
+  background: rgba(8, 10, 16, .82);
+  border: 1px solid rgba(255,255,255,.16);
+  color: #e8edf8;
+  font: 700 clamp(13px, 1.05vw, 20px)/1 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease, transform .18s ease;
+}
+.size-toast.show { opacity: 1; transform: translate(-50%, 0); }

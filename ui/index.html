@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>JW Multimedia +</title>
+<link href="fonts.css" rel="stylesheet"/>
+<link href="styles.css" rel="stylesheet"/>
+</head>
+<body>
+<div id="app">
+<header class="titlebar">
+<div class="brand">
+<div class="logo"><span>JW</span><small>.ORG</small></div>
+<div class="brand-text">
+<h1>JW Multimedia <span class="plus">+</span></h1>
+</div>
+</div>
+<div class="header-actions">
+<div class="clock" id="clock">--:--</div>
+<label class="quick-language">
+<span data-i18n="Idioma">Idioma</span>
+<select aria-label="Idioma" data-i18n-aria-label="Idioma" id="ui-language-select">
+<option data-i18n="Español" value="es">Español</option>
+<option data-i18n="English" value="en">English</option>
+</select>
+</label>
+</div>
+</header>
+<div class="layout">
+<nav class="rail" id="rail">
+<button class="rail-item active" data-view="multimedia">
+<svg viewbox="0 0 24 24"><rect height="14" rx="2" width="18" x="3" y="4"></rect><path d="M8 21h8M12 18v3"></path></svg>
+<span data-i18n="Multimedia">Multimedia</span>
+</button>
+<button class="rail-item" data-view="canciones">
+<svg viewbox="0 0 24 24"><path d="M9 18V6l10-2v12"></path><circle cx="6.5" cy="18" r="2.5"></circle><circle cx="16.5" cy="16" r="2.5"></circle></svg>
+<span data-i18n="Canciones">Canciones</span>
+</button>
+<button class="rail-item" data-view="texto">
+<svg viewbox="0 0 24 24"><path d="M5 4h14M12 4v16M8 20h8"></path></svg>
+<span data-i18n="Texto">Texto</span>
+</button>
+<button class="rail-item" data-view="biblia">
+<svg viewbox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2z"></path><path d="M9 3v18M12 8h5M12 12h5"></path></svg>
+<span data-i18n="Biblia">Biblia</span>
+</button>
+<button class="rail-item" data-view="crono">
+<svg viewbox="0 0 24 24"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2M9 2h6"></path></svg>
+<span data-i18n="Cronómetro">Cronómetro</span>
+</button>
+<button class="rail-item" data-view="descargas">
+<svg viewbox="0 0 24 24"><path d="M12 3v12M8 11l4 4 4-4M4 19h16"></path></svg>
+<span data-i18n="Descargas">Descargas</span>
+</button>
+<div class="rail-spacer"></div>
+<button class="rail-item" data-view="ajustes">
+<svg viewbox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"></path></svg>
+<span data-i18n="Ajustes">Ajustes</span>
+</button>
+</nav>
+<main class="content">
+<!-- MULTIMEDIA -->
+<section class="view active" data-view="multimedia">
+<div class="view-head">
+<div class="view-title">
+<h2 data-i18n="Biblioteca">Biblioteca</h2>
+<span class="view-count" id="library-summary"></span>
+</div>
+</div>
+<div class="library-bar">
+<div aria-label="Filtro de semana" class="seg-tabs" data-i18n-aria-label="Filtro de semana" id="group-chips" role="tablist"></div>
+<div class="library-tools">
+<div class="search-wrap">
+<svg aria-hidden="true" viewbox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
+<input class="search" data-i18n-placeholder="Buscar en la biblioteca…" id="search" placeholder="Buscar en la biblioteca…" type="search"/>
+</div>
+<button class="btn ghost" data-i18n="Importar" id="btn-import">Importar</button>
+<button class="btn ghost" data-i18n="Recargar" id="btn-rescan">Recargar</button>
+</div>
+</div>
+<div class="grid" id="media-grid"></div>
+<div class="empty" hidden="" id="media-empty">
+<h3 data-i18n="Sin resultados">Sin resultados</h3>
+<p data-i18n-html="Configura tus carpetas en &lt;strong&gt;Ajustes&lt;/strong&gt; y pulsa Recargar.">Configura tus carpetas en <strong>Ajustes</strong> y pulsa Recargar.</p>
+</div>
+</section>
+<!-- CANCIONES -->
+<section class="view" data-view="canciones">
+<div class="view-head">
+<div>
+<h2 data-i18n="Canciones">Canciones</h2>
+</div>
+<div class="row">
+<input class="search" data-i18n-placeholder="Buscar canción o número…" id="song-search" placeholder="Buscar canción o número…" type="search"/>
+</div>
+</div>
+<article class="panel" hidden="" id="meeting-panel" style="margin-bottom:14px">
+<div class="row" style="justify-content:space-between;align-items:center">
+<h3 id="meeting-title" style="margin:0">Reunión de esta semana</h3>
+<span class="badge" id="meeting-issue"></span>
+</div>
+<div id="meeting-songs"></div>
+<p class="hint" id="meeting-note"></p>
+</article>
+<article class="panel" hidden="" id="weekend-panel" style="margin-bottom:14px">
+<div class="row" style="justify-content:space-between;align-items:center">
+<h3 id="weekend-title" style="margin:0">Reunión de fin de semana</h3>
+<span class="badge" id="weekend-issue"></span>
+</div>
+<div id="weekend-songs"></div>
+<p class="hint" id="weekend-note"></p>
+</article>
+<div class="split">
+<div class="list" id="song-list"></div>
+<article class="preview" id="song-preview">
+<div class="preview-empty">
+<span class="eyebrow" data-i18n="Vista previa">Vista previa</span>
+<h3 data-i18n="Selecciona una canción">Selecciona una canción</h3>
+<p data-i18n="Se mostrará la letra tal como se proyectará.">Se mostrará la letra tal como se proyectará.</p>
+</div>
+</article>
+</div>
+</section>
+<!-- TEXTO -->
+<section class="view" data-view="texto">
+<div class="view-head">
+<div>
+<h2 data-i18n="Texto">Texto</h2>
+</div>
+<div class="row">
+<button class="btn ghost" data-i18n="Texto del año" id="text-year-refresh">Texto del año</button>
+<button class="btn ghost" data-i18n="Nueva plantilla" id="text-new">Nueva plantilla</button>
+<button class="btn primary" data-i18n="Proyectar" id="text-project">Proyectar</button>
+</div>
+</div>
+<div class="text-layout">
+<aside class="panel text-templates">
+<div class="list" id="text-template-list"></div>
+</aside>
+<article class="panel text-editor">
+<div class="text-preview-frame">
+<iframe data-i18n-title="Vista previa real" id="text-preview-frame" src="visor.html?preview=1" title="Vista previa real"></iframe>
+<div class="text-preview-fallback" hidden="" id="text-preview-fallback">
+<div class="preview-kicker" id="fallback-kicker"></div>
+<h3 id="fallback-title"></h3>
+<p id="fallback-body"></p>
+</div>
+</div>
+<div class="row">
+<label class="field grow"><span data-i18n="Nombre de la plantilla">Nombre de la plantilla</span><input id="text-name"/></label>
+<button class="btn ghost" data-i18n="Eliminar" id="text-delete">Eliminar</button>
+</div>
+<label class="field"><span data-i18n="Título">Título</span><input id="text-title"/></label>
+<label class="field"><span data-i18n="Texto">Texto</span><textarea id="text-body" rows="7"></textarea></label>
+<div class="row">
+<label class="field grow"><span data-i18n="Letra">Letra</span>
+<div class="font-picker">
+<button class="font-picker-btn" data-i18n="Elegir letra" id="text-font-button" type="button">Elegir letra</button>
+<div class="font-picker-menu" hidden="" id="text-font-menu"></div>
+</div>
+</label>
+<label class="field narrow"><span data-i18n="Tamaño">Tamaño</span><input id="text-size" max="200" min="10" type="number"/></label>
+<label class="field narrow"><span data-i18n="Color">Color</span><input id="text-color" type="color"/></label>
+</div>
+<div class="row">
+<label class="field"><span data-i18n="Alineación">Alineación</span>
+<select id="text-align">
+<option data-i18n="Centrado" value="center">Centrado</option>
+<option data-i18n="Izquierda" value="left">Izquierda</option>
+<option data-i18n="Derecha" value="right">Derecha</option>
+</select>
+</label>
+<label class="field narrow"><span data-i18n="Fondo">Fondo</span><input id="text-bg" type="color"/></label>
+<label class="field grow"><span data-i18n="Imagen de fondo">Imagen de fondo</span>
+<div class="row">
+<input data-i18n-placeholder="ninguna" id="text-bg-image" placeholder="ninguna"/>
+<button class="btn ghost small" data-i18n="Elegir…" id="text-bg-pick">Elegir…</button>
+<button class="btn ghost small" data-i18n="Quitar" id="text-bg-clear">Quitar</button>
+</div>
+</label>
+</div>
+<div class="row">
+<label class="check"><input id="text-bold" type="checkbox"/><span data-i18n="Negrita">Negrita</span></label>
+<label class="check"><input id="text-italic" type="checkbox"/><span data-i18n="Cursiva">Cursiva</span></label>
+<label class="check"><input id="text-show-title" type="checkbox"/><span data-i18n="Mostrar título">Mostrar título</span></label>
+<label class="check"><input id="text-show-kicker" type="checkbox"/><span data-i18n="Mostrar etiqueta">Mostrar etiqueta</span></label>
+<span class="hint" id="text-status"></span>
+</div>
+<div class="row" style="margin-top:12px">
+<button class="btn primary" data-i18n="Guardar plantilla" id="text-save">Guardar plantilla</button>
+</div>
+</article>
+</div>
+</section>
+<!-- BIBLIA -->
+<section class="view" data-view="biblia">
+<div class="view-head">
+<div>
+<h2 data-i18n="Biblia">Biblia</h2>
+</div>
+<span class="badge" data-i18n="EPUB" id="bible-badge">EPUB</span>
+</div>
+<div class="bible-layout">
+<aside class="panel bible-side">
+<input class="search wide" data-i18n-placeholder="Buscar libro…" id="bible-search" placeholder="Buscar libro…"/>
+<div class="toc-list" id="bible-book-list">
+<div class="preview-empty" style="padding:32px 8px">
+<span class="eyebrow" data-i18n="Preparando la Biblia…">Preparando la Biblia…</span>
+<p data-i18n="La Biblia se descarga automáticamente.">La Biblia se descarga automáticamente.</p>
+</div>
+</div>
+<p class="hint" id="bible-status">La Biblia se descarga automáticamente.</p>
+</aside>
+<article class="panel bible-reader">
+<div class="bible-reader-head">
+<div class="bible-heading">
+<span class="eyebrow" id="bible-kicker">Biblia</span>
+<h3 id="bible-title">Sin capítulo</h3>
+</div>
+<div class="bible-tools">
+<input class="cite" data-i18n-placeholder="1 o 1-5" data-i18n-title="Versículos" id="bible-range" placeholder="1 o 1-5" title="Versículos"/>
+<button class="btn ghost" data-i18n="Seleccionar" id="bible-select-range">Seleccionar</button>
+<button class="btn primary" data-i18n="Guardar más tarde" id="bible-save-later">Guardar más tarde</button>
+</div>
+</div>
+<div class="bible-chapters" id="bible-chapters"></div>
+<div class="bible-content">
+<div class="bible-text" id="bible-text">
+<div class="preview-empty">
+<span class="eyebrow" data-i18n="Versículos">Versículos</span>
+<h3 data-i18n="Selecciona un libro y un capítulo">Selecciona un libro y un capítulo</h3>
+<p data-i18n="Escribe «1» o «1-5» para elegir los versículos.">Escribe «1» o «1-5» para elegir los versículos.</p>
+</div>
+</div>
+<aside class="bible-preview" id="bible-preview">
+<span class="eyebrow" data-i18n="Vista previa">Vista previa</span>
+<h4 id="bible-preview-cite"></h4>
+<pre id="bible-preview-body"></pre>
+</aside>
+</div>
+</article>
+</div>
+</section>
+<!-- CRONO -->
+<section class="view" data-view="crono">
+<div class="view-head">
+<div>
+<h2 data-i18n="Cronómetro de reunión">Cronómetro de reunión</h2>
+</div>
+</div>
+<div class="chips" id="crono-sections"></div>
+<div class="crono-layout">
+<article class="panel">
+<div class="table-head">
+<span>#</span><span data-i18n="Parte">Parte</span><span data-i18n="Duración">Duración</span><span data-i18n="Consejo">Consejo</span><span></span>
+</div>
+<div class="assignment-list" id="assignment-list"></div>
+<button class="btn ghost add" data-i18n="+ Añadir parte" id="assignment-add">+ Añadir parte</button>
+</article>
+<aside class="crono-stage">
+<div class="ring-wrap">
+<svg class="ring" viewbox="0 0 120 120">
+<circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+<circle class="ring-fg" cx="60" cy="60" id="ring-fg" r="52"></circle>
+</svg>
+<div class="ring-label">
+<div class="ring-time" id="big-timer">--:--</div>
+<div class="ring-name" id="big-name">Sin partes</div>
+<div class="timer-status idle" id="big-timer-status">En espera</div>
+<div class="ring-offset" id="big-offset">-00:00</div>
+</div>
+</div>
+<div class="row center">
+<button class="btn ghost" data-i18n="‹ Anterior" id="crono-prev">‹ Anterior</button>
+<button class="btn primary" id="crono-start">Iniciar</button>
+<button class="btn ghost" data-i18n="Siguiente ›" id="crono-next">Siguiente ›</button>
+</div>
+</aside>
+</div>
+</section>
+<!-- DESCARGAS -->
+<section class="view" data-view="descargas">
+<div class="view-head">
+<div>
+<h2 data-i18n="Descargas de jw.org">Descargas de jw.org</h2>
+</div>
+<div class="row">
+<button class="btn ghost" data-i18n="Biblia EPUB" id="jw-quick-bible">Biblia EPUB</button>
+<button class="btn ghost" data-i18n="Cancionero audio" id="jw-quick-songs">Cancionero audio</button>
+</div>
+</div>
+<div class="downloads-layout">
+<article class="panel">
+<h3 data-i18n="Consulta">Consulta</h3>
+<label class="field">
+<span data-i18n="Publicación">Publicación</span>
+<select id="jw-preset">
+<option data-i18n="Biblia — EPUB" value="nwt|EPUB|">Biblia — EPUB</option>
+<option data-i18n="Biblia — audio MP3" value="nwt|MP3|">Biblia — audio MP3</option>
+<option data-i18n="Cancionero — audio" value="sjjm|MP3|">Cancionero — audio</option>
+<option data-i18n="Cancionero — vídeo" value="sjjm|MP4|">Cancionero — vídeo</option>
+<option data-i18n="Canciones originales" value="osg|MP3|">Canciones originales</option>
+<option data-i18n="Cuaderno de reunión — EPUB" value="mwb|EPUB|mwb">Cuaderno de reunión — EPUB</option>
+<option data-i18n="Atalaya de estudio — EPUB" value="w|EPUB|w">Atalaya de estudio — EPUB</option>
+<option data-i18n="Personalizado…" value="custom||">Personalizado…</option>
+</select>
+</label>
+<div class="row">
+<label class="field narrow"><span data-i18n="Símbolo">Símbolo</span><input id="jw-pub" value="nwt"/></label>
+<label class="field lang"><span data-i18n="Idioma">Idioma</span><select id="jw-lang"></select></label>
+</div>
+<div class="row">
+<label class="field grow"><span data-i18n="Formatos">Formatos</span><input id="jw-formats" placeholder="EPUB,MP3,MP4" value="EPUB"/></label>
+<label class="field narrow"><span data-i18n="Edición">Edición</span><input data-i18n-placeholder="opcional" id="jw-issue" placeholder="opcional"/></label>
+</div>
+<div class="row">
+<button class="btn primary" data-i18n="Consultar" id="jw-query">Consultar</button>
+<span class="hint" id="jw-status"></span>
+</div>
+<div class="field">
+<label data-i18n="Carpeta de descarga" for="jw-dest">Carpeta de descarga</label>
+<div class="path-input">
+<input id="jw-dest" placeholder="~/Descargas/JW Multimedia"/>
+<button class="btn ghost small path-browse" data-browse="jw-dest" data-i18n="Examinar…" data-title="Elegir carpeta de descarga" type="button">Examinar…</button>
+</div>
+</div>
+<p class="hint" data-i18n="La edición solo hace falta para revistas y cuadernos. Descarga contenido público para uso personal.">La edición solo hace falta para revistas y cuadernos. Descarga contenido público para uso personal.</p>
+</article>
+<article class="panel downloads-results">
+<div class="downloads-head">
+<div>
+<span class="eyebrow" data-i18n="Resultados">Resultados</span>
+<h3 id="jw-result-title">Sin consulta</h3>
+</div>
+<div class="row">
+<input class="search" data-i18n-placeholder="Filtrar…" id="jw-filter" placeholder="Filtrar…"/>
+<button class="btn ghost small" data-i18n="Todos" id="jw-select-all">Todos</button>
+</div>
+</div>
+<div class="download-list" id="jw-items">
+<div class="preview-empty">
+<span class="eyebrow">jw.org</span>
+<h3 data-i18n="Consulta una publicación">Consulta una publicación</h3>
+<p data-i18n="Los archivos aparecerán aquí con su formato y tamaño.">Los archivos aparecerán aquí con su formato y tamaño.</p>
+</div>
+</div>
+<div class="downloads-footer">
+<span class="hint" id="jw-summary">0 archivos</span>
+<button class="btn primary" data-i18n="Descargar seleccionados" id="jw-download">Descargar seleccionados</button>
+</div>
+</article>
+</div>
+<article class="panel" hidden="" id="jw-queue-panel">
+<h3 data-i18n="Cola de descargas">Cola de descargas</h3>
+<div id="jw-queue"></div>
+</article>
+</section>
+<!-- AJUSTES -->
+<section class="view settings-view" data-view="ajustes">
+<div class="settings-top">
+<div class="settings-head">
+<div class="settings-heading">
+<h2 data-i18n="Ajustes">Ajustes</h2>
+<p data-i18n="Elige las carpetas, las salidas de pantalla y cómo funciona el cronómetro.">Elige las carpetas, las salidas de pantalla y cómo funciona el cronómetro.</p>
+</div>
+<div class="settings-save">
+<span class="save-note" data-i18n="Los cambios se aplican al guardar">Los cambios se aplican al guardar</span>
+<button class="btn primary" data-i18n="Guardar cambios" id="btn-save">Guardar cambios</button>
+</div>
+</div>
+<div aria-label="Secciones de ajustes" class="settings-tabs" data-i18n-aria-label="Secciones de ajustes" role="tablist">
+<button aria-selected="true" class="settings-tab active" data-i18n="General" data-settings-tab="general" role="tab">General</button>
+<button aria-selected="false" class="settings-tab" data-i18n="Multimedia" data-settings-tab="multimedia" role="tab">Multimedia</button>
+<button aria-selected="false" class="settings-tab" data-i18n="Cronómetro" data-settings-tab="crono" role="tab">Cronómetro</button>
+</div>
+</div>
+<div class="settings-page active" data-settings-page="general" role="tabpanel">
+<div class="settings-stack">
+<section class="settings-card">
+<div class="settings-card-head">
+<div>
+<h3 data-i18n="Salidas y monitores">Salidas y monitores</h3>
+<p data-i18n="Controla qué salida puede usarse según cuántas pantallas tengas conectadas.">Controla qué salida puede usarse según cuántas pantallas tengas conectadas.</p>
+</div>
+<span class="settings-chip" id="monitor-count-chip">Detectando monitores…</span>
+</div>
+<div class="monitor-rule">
+<label class="field">
+<span data-i18n="Con 1 o 2 monitores, habilitar">Con 1 o 2 monitores, habilitar</span>
+<select id="cfg-dos-monitores">
+<option data-i18n="Multimedia" value="multimedia">Multimedia</option>
+<option data-i18n="Cronómetro" value="crono">Cronómetro</option>
+</select>
+</label>
+<p class="field-note" id="monitor-lock-hint"></p>
+</div>
+<div class="output-summary">
+<div class="output-summary-item" id="summary-media">
+<span class="summary-dot"></span>
+<div>
+<strong data-i18n="Multimedia">Multimedia</strong>
+<span id="summary-media-text">Monitor 1</span>
+</div>
+<span class="summary-state" id="summary-media-state">Disponible</span>
+</div>
+<div class="output-summary-item" id="summary-crono">
+<span class="summary-dot"></span>
+<div>
+<strong data-i18n="Cronómetro">Cronómetro</strong>
+<span id="summary-crono-text">Monitor 1</span>
+</div>
+<span class="summary-state" id="summary-crono-state">Disponible</span>
+</div>
+</div>
+<p class="field-note" data-i18n="Con 3 o más monitores, multimedia y cronómetro quedan disponibles a la vez. El monitor de cada salida se elige en su pestaña.">Con 3 o más monitores, multimedia y cronómetro quedan disponibles a la vez. El monitor de cada salida se elige en su pestaña.</p>
+</section>
+<section class="settings-card">
+<div class="settings-card-head">
+<div>
+<h3 data-i18n="Carpetas">Carpetas</h3>
+<p data-i18n="Ubicaciones que usa la aplicación para leer y guardar archivos. Déjalas vacías para usar las rutas predeterminadas.">Ubicaciones que usa la aplicación para leer y guardar archivos. Déjalas vacías para usar las rutas predeterminadas.</p>
+</div>
+</div>
+<div class="path-grid">
+<div class="path-field">
+<label data-i18n="Canciones" for="cfg-canciones">Canciones</label>
+<div class="path-input">
+<input id="cfg-canciones" placeholder="~/Música/Canciones"/>
+<button class="btn ghost small path-browse" data-browse="cfg-canciones" data-i18n="Examinar…" data-title="Elegir carpeta de canciones" type="button">Examinar…</button>
+</div>
+</div>
+<div class="path-field">
+<label data-i18n="Música ambiente" for="cfg-musica">Música ambiente</label>
+<div class="path-input">
+<input id="cfg-musica" placeholder="~/Música/Ambiente"/>
+<button class="btn ghost small path-browse" data-browse="cfg-musica" data-i18n="Examinar…" data-title="Elegir carpeta de música ambiente" type="button">Examinar…</button>
+</div>
+</div>
+<div class="path-field">
+<label data-i18n="Multimedia" for="cfg-multimedia">Multimedia</label>
+<div class="path-input">
+<input id="cfg-multimedia" placeholder="~/Vídeos/Reunión"/>
+<button class="btn ghost small path-browse" data-browse="cfg-multimedia" data-i18n="Examinar…" data-title="Elegir carpeta multimedia" type="button">Examinar…</button>
+</div>
+</div>
+<div class="path-field">
+<label data-i18n="Grabaciones" for="cfg-grabacion">Grabaciones</label>
+<div class="path-input">
+<input id="cfg-grabacion" placeholder="~/Grabaciones"/>
+<button class="btn ghost small path-browse" data-browse="cfg-grabacion" data-i18n="Examinar…" data-title="Elegir carpeta de grabaciones" type="button">Examinar…</button>
+</div>
+</div>
+<div class="path-field">
+<label data-i18n="Vídeos JW Library" for="cfg-jwvideos">Vídeos JW Library</label>
+<div class="path-input">
+<input id="cfg-jwvideos" placeholder="…/JWLibrary/Videos"/>
+<button class="btn ghost small path-browse" data-browse="cfg-jwvideos" data-i18n="Examinar…" data-title="Elegir carpeta de vídeos de JW Library" type="button">Examinar…</button>
+</div>
+</div>
+<div class="path-field">
+<label data-i18n="Audios JW Library" for="cfg-jwaudios">Audios JW Library</label>
+<div class="path-input">
+<input id="cfg-jwaudios" placeholder="…/JWLibrary/Audios"/>
+<button class="btn ghost small path-browse" data-browse="cfg-jwaudios" data-i18n="Examinar…" data-title="Elegir carpeta de audios de JW Library" type="button">Examinar…</button>
+</div>
+</div>
+<div class="path-field">
+<label data-i18n="Descargas de jw.org" for="cfg-descargas">Descargas de jw.org</label>
+<div class="path-input">
+<input id="cfg-descargas" placeholder="~/Descargas/JW Multimedia"/>
+<button class="btn ghost small path-browse" data-browse="cfg-descargas" data-i18n="Examinar…" data-title="Elegir carpeta de descargas" type="button">Examinar…</button>
+</div>
+</div>
+</div>
+</section>
+<div class="settings-cols">
+<section class="settings-card">
+<div class="settings-card-head">
+<div>
+<h3 data-i18n="Interfaz">Interfaz</h3>
+<p data-i18n="Idioma de la interfaz, tamaño de los textos y lengua usada en las descargas.">Idioma de la interfaz, tamaño de los textos y lengua usada en las descargas.</p>
+</div>
+</div>
+<label class="field">
+<span data-i18n="Idioma de la interfaz">Idioma de la interfaz</span>
+<select id="cfg-idioma-interfaz">
+<option data-i18n="Español" value="es">Español</option>
+<option data-i18n="English" value="en">English</option>
+</select>
+</label>
+<p class="field-note" data-i18n="Cambia el idioma de los textos de la aplicación. Se aplica al guardar.">Cambia el idioma de los textos de la aplicación. Se aplica al guardar.</p>
+<div class="field">
+<span class="field-top">
+<label data-i18n="Tamaño de la interfaz" for="cfg-escala-interfaz">Tamaño de la interfaz</label>
+<output for="cfg-escala-interfaz" id="ui-scale-value">100 %</output>
+</span>
+<input id="cfg-escala-interfaz" max="150" min="90" step="5" type="range" value="100"/>
+</div>
+<div class="scale-row">
+<p class="field-note" data-i18n="100 % es el tamaño normal; 125 % agranda textos y controles de toda la interfaz. Se previsualiza al instante y se guarda con «Guardar cambios».">100 % es el tamaño normal; 125 % agranda textos y controles de toda la interfaz. Se previsualiza al instante y se guarda con «Guardar cambios».</p>
+<button class="btn ghost small" data-i18n="Restablecer 100 %" id="btn-ui-scale-reset" type="button">Restablecer 100 %</button>
+</div>
+<label class="field">
+<span data-i18n="Idioma para las descargas de jw.org">Idioma para las descargas de jw.org</span>
+<select id="cfg-jwlang"></select>
+</label>
+<p class="field-note" data-i18n="Se usa al consultar publicaciones y al buscar contenido semanal en jw.org.">Se usa al consultar publicaciones y al buscar contenido semanal en jw.org.</p>
+</section>
+<section class="settings-card">
+<div class="settings-card-head">
+<div>
+<h3 data-i18n="Comportamiento">Comportamiento</h3>
+<p data-i18n="Opciones generales de presentación y reproducción.">Opciones generales de presentación y reproducción.</p>
+</div>
+</div>
+<div class="toggle-stack">
+<label class="toggle-row">
+<input id="cfg-cronoprog" type="checkbox"/>
+<span class="toggle-text"><strong data-i18n="Cronómetro progresivo">Cronómetro progresivo</strong><small data-i18n="El tiempo avanza en vivo y se recalcula con el reloj.">El tiempo avanza en vivo y se recalcula con el reloj.</small></span>
+</label>
+<label class="toggle-row">
+<input id="cfg-desfase" type="checkbox"/>
+<span class="toggle-text"><strong data-i18n="Mostrar desfase">Mostrar desfase</strong><small data-i18n="Indica cuánto se adelanta o se retrasa la parte activa.">Indica cuánto se adelanta o se retrasa la parte activa.</small></span>
+</label>
+<label class="toggle-row">
+<input id="cfg-numcancion" type="checkbox"/>
+<span class="toggle-text"><strong data-i18n="Mostrar número de canción">Mostrar número de canción</strong><small data-i18n="Incluye el número junto al título en la salida.">Incluye el número junto al título en la salida.</small></span>
+</label>
+<label class="toggle-row">
+<input id="cfg-duplicar" type="checkbox"/>
+<span class="toggle-text"><strong data-i18n="Duplicar pantalla">Duplicar pantalla</strong><small data-i18n="Muestra la misma vista también en la pantalla secundaria.">Muestra la misma vista también en la pantalla secundaria.</small></span>
+</label>
+</div>
+</section>
+</div>
+<section class="settings-card">
+<div class="settings-card-head">
+<div>
+<h3 data-i18n="Migración desde JMultimedia clásico">Migración desde JMultimedia clásico</h3>
+<p data-i18n="Importa los perfiles de una instalación antigua.">Importa los perfiles de una instalación antigua.</p>
+</div>
+</div>
+<div class="migrate-row">
+<div class="path-field grow">
+<label data-i18n="Carpeta con perfiles.txt" for="cfg-legacy">Carpeta con perfiles.txt</label>
+<div class="path-input">
+<input data-i18n-placeholder="Carpeta que contiene perfiles.txt" id="cfg-legacy" placeholder="Carpeta que contiene perfiles.txt"/>
+<button class="btn ghost small path-browse" data-browse="cfg-legacy" data-i18n="Examinar…" data-title="Elegir carpeta de JMultimedia clásico" type="button">Examinar…</button>
+</div>
+</div>
+<button class="btn ghost" data-i18n="Importar perfiles" id="btn-import-legacy">Importar perfiles</button>
+</div>
+<p class="field-note" data-i18n="Copia los perfiles encontrados a la carpeta de datos de la aplicación.">Copia los perfiles encontrados a la carpeta de datos de la aplicación.</p>
+</section>
+</div>
+<p class="settings-about" data-i18n="JW Multimedia + 0.1.1 · Rust + Tauri · Reconstruido a partir de JMultimedia 2.7.0.0 (.NET, WinForms, VLC, NAudio, SQLite, EPUB).">JW Multimedia + 0.1.1 · Rust + Tauri · Reconstruido a partir de JMultimedia 2.7.0.0 (.NET, WinForms, VLC, NAudio, SQLite, EPUB).</p>
+</div>
+<div class="settings-page" data-settings-page="multimedia" role="tabpanel">
+<div class="settings-stack">
+<div class="settings-cols">
+<section class="settings-card" data-output-card="multimedia">
+<div class="settings-card-head">
+<div>
+<h3 data-i18n="Salida multimedia">Salida multimedia</h3>
+<p data-i18n="Vídeo, imágenes y texto en la pantalla principal.">Vídeo, imágenes y texto en la pantalla principal.</p>
+</div>
+<span class="lock-tag" data-i18n="Bloqueada" hidden="">Bloqueada</span>
+</div>
+<p class="lock-note" hidden="" id="monitor-media-hint"></p>
+<div class="form-grid two">
+<label class="field">
+<span data-i18n="Monitor de salida">Monitor de salida</span>
+<select id="cfg-monitor-media"></select>
+</label>
+<label class="field">
+<span data-i18n="Volumen de salida (%)">Volumen de salida (%)</span>
+<div class="suffix-input">
+<input id="cfg-volumen" max="100" min="0" step="1" type="number"/>
+<span>%</span>
+</div>
+</label>
+</div>
+<div class="toggle-stack">
+<label class="toggle-row">
+<input id="cfg-always-media" type="checkbox"/>
+<span class="toggle-text"><strong data-i18n="Mostrar siempre en este monitor">Mostrar siempre en este monitor</strong><small data-i18n="Abre la salida multimedia al iniciar y la mantiene lista para proyectar.">Abre la salida multimedia al iniciar y la mantiene lista para proyectar.</small></span>
+</label>
+</div>
+<div class="setting-divider"></div>
+<div class="toggle-stack">
+<label class="toggle-row">
+<input id="cfg-show-text" type="checkbox"/>
+<span class="toggle-text"><strong data-i18n="Mostrar texto cuando no hay proyección">Mostrar texto cuando no hay proyección</strong><small data-i18n="Muestra la plantilla elegida en la salida mientras no se proyecta multimedia.">Muestra la plantilla elegida en la salida mientras no se proyecta multimedia.</small></span>
+</label>
+</div>
+<label class="field">
+<span data-i18n="Plantilla de texto">Plantilla de texto</span>
+<select id="cfg-show-text-template"></select>
+</label>
+<p class="field-note" hidden="" id="show-text-template-hint"></p>
+<div class="settings-actions">
+<button class="btn ghost" data-i18n="Mostrar salida ahora" id="btn-show-media">Mostrar salida ahora</button>
+<span class="action-note" data-i18n="Muestra el contenido actual en la salida multimedia.">Muestra el contenido actual en la salida multimedia.</span>
+</div>
+</section>
+<section class="settings-card">
+<div class="settings-card-head">
+<div>
+<h3 data-i18n="Descargas de jw.org">Descargas de jw.org</h3>
+<p data-i18n="Opciones para consultar, descargar y actualizar el contenido semanal.">Opciones para consultar, descargar y actualizar el contenido semanal.</p>
+</div>
+</div>
+<label class="field">
+<span data-i18n="Calidad preferida de vídeo">Calidad preferida de vídeo</span>
+<select id="cfg-calidad-media">
+<option value="240p">240p</option>
+<option value="360p">360p</option>
+<option value="480p">480p</option>
+<option value="720p">720p</option>
+<option value="1080p">1080p</option>
+<option data-i18n="Todas las calidades" value="todas">Todas las calidades</option>
+</select>
+</label>
+<label class="toggle-row">
+<input id="cfg-audiodesc" type="checkbox"/>
+<span class="toggle-text"><strong data-i18n="Mostrar audiodescripciones">Mostrar audiodescripciones</strong><small data-i18n="Incluye las versiones con audiodescripción en los resultados.">Incluye las versiones con audiodescripción en los resultados.</small></span>
+</label>
+<div class="path-field">
+<label data-i18n="Carpeta de la reunión (opcional)" for="cfg-reunion">Carpeta de la reunión (opcional)</label>
+<div class="path-input">
+<input id="cfg-reunion" placeholder="~/Descargas/JW Multimedia/Reunión"/>
+<button class="btn ghost small path-browse" data-browse="cfg-reunion" data-i18n="Examinar…" data-title="Elegir carpeta de la reunión" type="button">Examinar…</button>
+</div>
+</div>
+<p class="field-note" data-i18n="Si queda vacía se usa la carpeta de descargas de jw.org seguida de «Reunión».">Si queda vacía se usa la carpeta de descargas de jw.org seguida de «Reunión».</p>
+<label class="toggle-row">
+<input id="cfg-auto-reunion" type="checkbox"/>
+<span class="toggle-text"><strong data-i18n="Actualizar programa y multimedia cada lunes">Actualizar programa y multimedia cada lunes</strong><small data-i18n="Comprueba la semana al iniciar y cada minuto: al cambiar el lunes descarga el programa y la multimedia correspondientes.">Comprueba la semana al iniciar y cada minuto: al cambiar el lunes descarga el programa y la multimedia correspondientes.</small></span>
+</label>
+<div class="settings-actions">
+<button class="btn ghost" data-i18n="Actualizar reuniones ahora" id="btn-sync-reunion">Actualizar reuniones ahora</button>
+<span class="action-note" id="reunion-status">Sin actualizar</span>
+</div>
+</section>
+</div>
+<p class="settings-about" data-i18n="Los vídeos se reproducen a pantalla completa con audio en el monitor elegido. La vista previa y la barra inferior usan el mismo reproductor.">Los vídeos se reproducen a pantalla completa con audio en el monitor elegido. La vista previa y la barra inferior usan el mismo reproductor.</p>
+</div>
+</div>
+<div class="settings-page" data-settings-page="crono" role="tabpanel">
+<div class="settings-stack">
+<div class="settings-cols">
+<section class="settings-card" data-output-card="crono">
+<div class="settings-card-head">
+<div>
+<h3 data-i18n="Salida cronómetro">Salida cronómetro</h3>
+<p data-i18n="Cuenta atrás para las partes de la reunión.">Cuenta atrás para las partes de la reunión.</p>
+</div>
+<span class="lock-tag" data-i18n="Bloqueada" hidden="">Bloqueada</span>
+</div>
+<p class="lock-note" hidden="" id="monitor-crono-hint"></p>
+<label class="field">
+<span data-i18n="Monitor de salida">Monitor de salida</span>
+<select id="cfg-monitor-crono"></select>
+</label>
+<div class="toggle-stack">
+<label class="toggle-row">
+<input id="cfg-always-crono" type="checkbox"/>
+<span class="toggle-text"><strong data-i18n="Mostrar siempre en este monitor">Mostrar siempre en este monitor</strong><small data-i18n="Abre la salida del cronómetro al iniciar y la mantiene visible.">Abre la salida del cronómetro al iniciar y la mantiene visible.</small></span>
+</label>
+<label class="toggle-row">
+<input id="cfg-ver-multimedia" type="checkbox"/>
+<span class="toggle-text"><strong data-i18n="Ver multimedia en esta salida">Ver multimedia en esta salida</strong><small data-i18n="Refleja el contenido de multimedia con un reloj compacto superpuesto. La salida cronómetro debe estar habilitada.">Refleja el contenido de multimedia con un reloj compacto superpuesto. La salida cronómetro debe estar habilitada.</small></span>
+</label>
+</div>
+<div class="settings-actions">
+<button class="btn ghost" data-i18n="Mostrar cronómetro ahora" id="btn-show-crono">Mostrar cronómetro ahora</button>
+<span class="action-note" data-i18n="Abre la salida del cronómetro con la parte actual.">Abre la salida del cronómetro con la parte actual.</span>
+</div>
+</section>
+<section class="settings-card">
+<div class="settings-card-head">
+<div>
+<h3 data-i18n="Números y alerta">Números y alerta</h3>
+<p data-i18n="Aspecto de la cuenta atrás y aviso antes de llegar a cero.">Aspecto de la cuenta atrás y aviso antes de llegar a cero.</p>
+</div>
+</div>
+<label class="field">
+<span class="field-top">
+<span data-i18n="Tamaño de los números">Tamaño de los números</span>
+<output for="cfg-crono-size" id="crono-size-value">64 px</output>
+</span>
+<input id="cfg-crono-size" max="400" min="32" step="4" type="range" value="64"/>
+</label>
+<p class="field-note" data-i18n="Arrastra el control o usa la rueda del ratón sobre la salida del cronómetro para ajustar los números.">Arrastra el control o usa la rueda del ratón sobre la salida del cronómetro para ajustar los números.</p>
+<div class="form-grid two">
+<label class="field">
+<span data-i18n="Avisar cuando queden (segundos)">Avisar cuando queden (segundos)</span>
+<input id="cfg-alerta-segundos" inputmode="numeric" max="3600" min="0" type="number"/>
+</label>
+<label class="field">
+<span data-i18n="Color de alerta">Color de alerta</span>
+<input id="cfg-alerta-color" type="color"/>
+</label>
+</div>
+<p class="field-note" data-i18n="Durante los últimos segundos indicados, el tiempo cambia al color de alerta y parpadea. Al llegar a cero no avanza automáticamente: usa «Siguiente» para continuar.">Durante los últimos segundos indicados, el tiempo cambia al color de alerta y parpadea. Al llegar a cero no avanza automáticamente: usa «Siguiente» para continuar.</p>
+</section>
+</div>
+<p class="settings-about" data-i18n="En la pestaña Cronómetro, «Detener» finaliza la parte actual y deja la siguiente seleccionada en pausa. Pulsa «Iniciar» para comenzarla.">En la pestaña Cronómetro, «Detener» finaliza la parte actual y deja la siguiente seleccionada en pausa. Pulsa «Iniciar» para comenzarla.</p>
+</div>
+</div>
+</section>
+</main>
+<aside class="stage">
+<section class="stage-section">
+<div class="section-head">
+<span class="eyebrow" data-i18n="Seleccionado">Seleccionado</span>
+</div>
+<div class="stage-screen" id="stage-screen">
+<div class="stage-idle">
+<div class="stage-time" id="stage-timer">--:--</div>
+<div class="stage-sub" id="stage-name">Salida preparada</div>
+</div>
+</div>
+<div class="selection-info">
+<h4 id="selection-title">Nada seleccionado</h4>
+<p id="selection-meta">Elige un elemento de la biblioteca.</p>
+</div>
+<button class="btn primary wide" id="selection-project">Proyectar selección</button>
+</section>
+<section class="stage-section side-timer-card">
+<div class="section-head">
+<span class="eyebrow" data-i18n="Cronómetro">Cronómetro</span>
+<span class="timer-status idle" id="side-timer-status">En espera</span>
+</div>
+<div class="side-timer-main">
+<div class="side-timer-time" id="side-timer">--:--</div>
+<div class="side-timer-meta">
+<div class="side-timer-name" id="side-timer-name">Sin partes</div>
+<div class="side-timer-offset" id="side-timer-offset">-00:00</div>
+</div>
+</div>
+<div class="timer-track"><i id="side-timer-progress"></i></div>
+<div class="timer-controls">
+<button class="btn ghost small" data-i18n="‹ Anterior" data-i18n-title="Parte anterior" id="side-crono-prev" title="Parte anterior">‹ Anterior</button>
+<button class="btn primary small" id="side-crono-start">Iniciar</button>
+<button class="btn ghost small" data-i18n="Siguiente ›" data-i18n-title="Parte siguiente" id="side-crono-next" title="Parte siguiente">Siguiente ›</button>
+</div>
+</section>
+<section class="stage-section" id="bible-queue-card">
+<div class="section-head">
+<span class="eyebrow" data-i18n="Lecturas guardadas">Lecturas guardadas</span>
+</div>
+<h4 id="bible-queue-title">Sin lecturas</h4>
+<p id="bible-queue-meta">Guarda una lectura desde la Biblia.</p>
+<button class="btn ghost small" disabled="" id="bible-queue-project">Proyectar lectura</button>
+</section>
+<section class="stage-section next-part">
+<div class="section-head">
+<span class="eyebrow" data-i18n="Siguiente">Siguiente</span>
+</div>
+<h4 id="next-title">—</h4>
+<p id="next-meta">Sin partes programadas</p>
+</section>
+</aside>
+</div>
+<footer class="player">
+<div class="now">
+<div class="now-cover" id="now-cover">♪</div>
+<div class="now-text">
+<div class="now-title" id="now-title">Sin reproducción</div>
+<div class="now-sub" id="now-sub">Selecciona un archivo</div>
+</div>
+</div>
+<div class="transport">
+<button class="icon-btn" data-i18n-title="Anterior" id="btn-prev" title="Anterior">⏮</button>
+<button class="icon-btn play" data-i18n-title="Reproducir" id="btn-play" title="Reproducir">▶</button>
+<button class="icon-btn" data-i18n-title="Siguiente" id="btn-next-media" title="Siguiente">⏭</button>
+</div>
+<div class="timeline">
+<span class="time" id="time-current">0:00</span>
+<input aria-label="Posición de reproducción" data-i18n-aria-label="Posición de reproducción" id="seek" max="1000" min="0" type="range" value="0"/>
+<span class="time" id="time-total">0:00</span>
+</div>
+<div class="volume">
+<button aria-pressed="false" class="icon-btn small" data-i18n-title="Silenciar" id="btn-mute" title="Silenciar">
+<svg aria-hidden="true" viewbox="0 0 24 24">
+<path d="M4 9.5h3.2L12 6v12l-4.8-3.5H4z"></path>
+<path class="wave" d="M15 9.2a4 4 0 0 1 0 5.6"></path>
+<path class="slash" d="M5 5l14 14"></path>
+</svg>
+</button>
+<input aria-label="Volumen" data-i18n-aria-label="Volumen" id="volume" max="100" min="0" type="range" value="80"/>
+</div>
+<div class="play-status" data-state="idle" id="play-status">
+<span class="status-dot"></span>
+<span id="play-status-text">En espera</span>
+</div>
+</footer>
+</div>
+<video class="hidden-player" id="player" playsinline=""></video>
+<div class="toast" id="toast"></div>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

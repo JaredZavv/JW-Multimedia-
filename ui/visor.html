@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title data-i18n="Salida">Salida</title>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="visor.css">
+</head>
+<body class="mode-blank">
+  <div class="stage">
+    <img id="bg" alt="">
+    <img id="crono-bg" alt="">
+    <video id="video" playsinline></video>
+    <canvas id="freeze" class="freeze" width="1" height="1"></canvas>
+
+    <section class="lyrics" id="lyrics">
+      <div class="kicker" id="kicker"></div>
+      <h1 id="song-title"></h1>
+      <pre id="song-body"></pre>
+    </section>
+
+    <section class="timer" id="timer">
+      <div class="timer-name" id="timer-name"></div>
+      <div class="timer-value" id="timer-value">--:--</div>
+      <div class="timer-offset" id="timer-offset">-00:00</div>
+    </section>
+
+    <div class="video-error" id="video-error">
+      <strong data-i18n="Formato de vídeo no compatible">Formato de vídeo no compatible</strong>
+      <span data-i18n="Usa «Abrir con app del sistema» en la ventana principal.">Usa «Abrir con app del sistema» en la ventana principal.</span>
+    </div>
+    <div id="fade" class="fade"></div>
+  </div>
+  <script src="i18n.js"></script>
+  <script src="visor.js"></script>
+</body>
+</html>
