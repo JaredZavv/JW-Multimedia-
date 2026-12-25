@@ -117,6 +117,7 @@ function rerenderLocalizedUi() {
   }
   updateBibleQueueCard();
   renderBibleSuggestions();
+  renderUpdaterStatus();
   if (state.song) renderSongPreview(state.song);
   populateJwLanguageSelect($("#cfg-jwlang"), $("#cfg-jwlang")?.value || state.config.jwLanguage || "S");
   populateJwLanguageSelect($("#jw-lang"), $("#jw-lang")?.value || state.config.jwLanguage || "S");
@@ -200,6 +201,7 @@ const state = {
   bibleQueueProjectedId: null,
   bibleLoading: false,
   bibleSuggestionSection: null,
+  updater: { currentVersion: "0.1.1", latestVersion: "", available: false, checking: false, downloading: false, installing: false, progress: 0, commitChanged: false, error: "", latestCommit: "", currentCommit: "" },
   ambientPlaying: false,
   ambientLoading: false,
   ambientTrack: "",
@@ -447,8 +449,13 @@ async function boot() {
       .catch(() => {});
   }, 1000);
 
+  renderUpdaterStatus();
+  invoke("updater_status").then(applyUpdaterStatus).catch(() => {});
+  setTimeout(() => checkUpdater(false), 2500);
+  setInterval(() => checkUpdater(false), 5 * 60 * 1000);
   openBible().catch(() => {});
   if (IS_TAURI) {
+    TAURI.event.listen("updater-status", (event) => applyUpdaterStatus(event.payload));
     TAURI.event.listen("bible-download", (event) => {
       const status = $("#bible-status");
       if (!status) return;
@@ -1928,6 +1935,112 @@ function showStagePreview(item) {
       <div class="stage-time">${kindGlyph(item.kind)}</div>
       <div class="stage-sub">${esc(libraryDisplayTitle(item))}</div>
     </div>`;
+  }
+}
+
+/* ----------------------------------------------------------- updater */
+function updaterDisplayMessage(status) {
+  if (status.error) return status.error;
+  if (status.installing) return T("Instalando actualización…");
+  if (status.downloading) {
+    return T("Descargando actualización… {progress} %", {
+      progress: Math.round(Number(status.progress) || 0),
+    });
+  }
+  if (status.checking) return T("Buscando actualizaciones…");
+  if (status.available) {
+    return T("Actualización disponible: {version}", {
+      version: status.latestVersion || T("Actualización disponible"),
+    });
+  }
+  if (status.commitChanged) {
+    return T("Hay cambios nuevos en GitHub; aún no hay una release para instalar.");
+  }
+  if (status.currentVersion) {
+    return T("La aplicación está actualizada (v{version}).", {
+      version: status.currentVersion,
+    });
+  }
+  return T("Buscando actualizaciones…");
+}
+
+function renderUpdaterStatus() {
+  const status = state.updater || {};
+  const versionChip = $("#updater-current-version");
+  if (versionChip) {
+    versionChip.textContent = status.currentVersion ? `v${status.currentVersion}` : "";
+  }
+  const statusText = $("#updater-status-text");
+  if (statusText) statusText.textContent = updaterDisplayMessage(status);
+  const checkButton = $("#btn-update-check");
+  if (checkButton) {
+    checkButton.disabled = Boolean(status.checking || status.downloading || status.installing);
+  }
+  const installButton = $("#btn-update-install");
+  if (installButton) {
+    installButton.disabled = Boolean(
+      !status.available || status.checking || status.downloading || status.installing
+    );
+  }
+  const pill = $("#update-pill");
+  const pillText = $("#update-pill-text");
+  const busy = Boolean(status.downloading || status.installing);
+  const visible = Boolean(status.available || status.commitChanged || busy);
+  if (pill) {
+    pill.hidden = !visible;
+    pill.disabled = busy || !status.available;
+    pill.title = updaterDisplayMessage(status);
+  }
+  if (pillText) {
+    if (status.installing) pillText.textContent = T("Instalando actualización…");
+    else if (status.downloading) {
+      pillText.textContent = `${T("Descargando actualización…")} ${Math.round(Number(status.progress) || 0)} %`;
+    } else if (status.available) {
+      pillText.textContent = status.latestVersion
+        ? `${T("Actualización disponible")} · ${status.latestVersion}`
+        : T("Actualización disponible");
+    } else if (status.commitChanged) {
+      pillText.textContent = T("Cambios nuevos en GitHub");
+    } else {
+      pillText.textContent = T("Actualización disponible");
+    }
+  }
+}
+
+function applyUpdaterStatus(status) {
+  if (!status || typeof status !== "object") return;
+  state.updater = { ...(state.updater || {}), ...status };
+  renderUpdaterStatus();
+}
+
+async function checkUpdater(showToast = false) {
+  try {
+    const status = await invoke("updater_check");
+    applyUpdaterStatus(status);
+    if (showToast) {
+      if (status.error) toast(status.error);
+      else if (status.available) {
+        toast(T("Actualización disponible: {version}", { version: status.latestVersion }));
+      } else if (status.commitChanged) {
+        toast(T("Hay cambios nuevos en GitHub; aún no hay una release para instalar."));
+      } else {
+        toast(T("La aplicación está actualizada."));
+      }
+    }
+  } catch (err) {
+    if (showToast) toast(String(err));
+  }
+}
+
+async function installUpdater() {
+  const status = state.updater || {};
+  if (!status.available || status.downloading || status.installing) return;
+  try {
+    const result = await invoke("updater_install");
+    applyUpdaterStatus(result);
+  } catch (err) {
+    toast(String(err));
+    checkUpdater(false).catch(() => {});
   }
 }
 
@@ -3957,6 +4070,12 @@ function wire() {
   $("#btn-rescan").onclick = () => {
     window.location.reload();
   };
+  const updateCheck = $("#btn-update-check");
+  if (updateCheck) updateCheck.onclick = () => checkUpdater(true);
+  const updateInstall = $("#btn-update-install");
+  if (updateInstall) updateInstall.onclick = installUpdater;
+  const updatePill = $("#update-pill");
+  if (updatePill) updatePill.onclick = installUpdater;
   $("#btn-import").onclick = importFiles;
   $("#btn-save").onclick = saveSettings;
   $$(".settings-tab").forEach((button) => {
@@ -4521,6 +4640,27 @@ function mockInvoke(cmd, args = {}) {
     case "import_files": return Promise.resolve(state.meeting || { issue: "202611", week: "Importados", language: "S", updated: Math.floor(Date.now() / 1000), items: [] });
     case "default_download_dir": return Promise.resolve("/home/jared/Descargas/JW Multimedia");
     case "random_ambient_track": return Promise.resolve({ path: "/demo/sjjm_S_128.mp4", title: "Música ambiente" });
+    case "updater_status":
+      return Promise.resolve({
+        currentVersion: "0.1.1",
+        latestVersion: "0.1.1",
+        available: false,
+        checking: false,
+        downloading: false,
+        installing: false,
+        progress: 0,
+        message: "",
+        releaseUrl: "",
+        assetName: "",
+        assetUrl: "",
+        assetDigest: "",
+        latestCommit: "",
+        currentCommit: "",
+        commitChanged: false,
+        error: "",
+      });
+    case "updater_check": return invoke("updater_status");
+    case "updater_install": return invoke("updater_status");
     case "jw_query":
       return Promise.resolve({
         title: "La Biblia. Traducción del Nuevo Mundo (demo)",

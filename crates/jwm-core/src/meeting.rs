@@ -1961,6 +1961,38 @@ pub fn extract_images(epub: &[u8], dest: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+/// Build the high-resolution (`xl`) CDN URL for an image extracted from a
+/// publication EPUB. The EPUB stores low-quality previews named like
+/// `202026408_univ_cnt_1.jpg`; jw.org serves the full-quality version at
+/// `https://cms-imgp.jw-cdn.org/img/p/<pub>/<language>/art/<name>_xl.<ext>`.
+pub fn xl_image_url(name: &str) -> Option<String> {
+    let file_name = name.trim();
+    if file_name.is_empty() || file_name.contains('/') || file_name.contains('\\') {
+        return None;
+    }
+    let (stem, extension) = file_name.rsplit_once('.')?;
+    let extension = extension.to_ascii_lowercase();
+    if !matches!(extension.as_str(), "jpg" | "jpeg" | "png" | "webp" | "gif") {
+        return None;
+    }
+    let mut parts = stem.splitn(3, '_');
+    let publication = parts.next().unwrap_or_default();
+    let language = parts.next().unwrap_or_default();
+    let rest = parts.next().unwrap_or_default();
+    let valid_part = |value: &str| {
+        !value.is_empty()
+            && value
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || character == '-')
+    };
+    if !valid_part(publication) || !valid_part(language) || rest.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "https://cms-imgp.jw-cdn.org/img/p/{publication}/{language}/art/{stem}_xl.{extension}"
+    ))
+}
+
 /// Extract only the requested image files (used for the current week).
 /// Read every XHTML document of an EPUB as `(entry_name, text)`.
 pub fn read_epub_xhtml(epub: &[u8]) -> Result<Vec<(String, String)>, String> {
@@ -2123,6 +2155,31 @@ pub fn extract_images_named(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builds_xl_cdn_urls_for_epub_images() {
+        assert_eq!(
+            xl_image_url("202026408_univ_cnt_1.jpg").as_deref(),
+            Some(
+                "https://cms-imgp.jw-cdn.org/img/p/202026408/univ/art/202026408_univ_cnt_1_xl.jpg"
+            )
+        );
+        assert_eq!(
+            xl_image_url("1102025964_S_cnt_1.jpg").as_deref(),
+            Some(
+                "https://cms-imgp.jw-cdn.org/img/p/1102025964/S/art/1102025964_S_cnt_1_xl.jpg"
+            )
+        );
+        assert_eq!(
+            xl_image_url("2026601_univ_cnt_1.jpg").as_deref(),
+            Some(
+                "https://cms-imgp.jw-cdn.org/img/p/2026601/univ/art/2026601_univ_cnt_1_xl.jpg"
+            )
+        );
+        assert!(xl_image_url("cover.jpg").is_none());
+        assert!(xl_image_url("../secret_univ_cnt_1.jpg").is_none());
+        assert!(xl_image_url("202026408_univ_cnt_1.svg").is_none());
+    }
 
     #[test]
     fn parses_meeting_video_links() {

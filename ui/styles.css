@@ -81,6 +81,31 @@ code {
 .brand-text h1 .plus { color: var(--accent-2); font-weight: 750; }
 
 .header-actions { display: flex; align-items: center; gap: 12px; }
+.update-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgba(74, 115, 184, 0.55);
+  border-radius: 999px;
+  background: rgba(74, 115, 184, 0.16);
+  color: #dbe8ff;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  white-space: nowrap;
+}
+.update-pill:hover { background: rgba(74, 115, 184, 0.28); }
+.update-pill:disabled { opacity: 0.8; cursor: default; }
+.update-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  box-shadow: 0 0 0 3px rgba(143, 179, 232, 0.16);
+}
 .clock {
   font-variant-numeric: tabular-nums;
   font-size: 12.5px;
@@ -728,6 +753,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
 .migrate-row .path-field { flex: 1; margin-bottom: 0; min-width: 0; }
 .migrate-row > .btn { flex: none; height: 30px; }
 .migrate-row + .field-note { margin-top: 9px; }
+.updater-actions { flex-wrap: wrap; }
 .settings-about { margin: 16px 2px 0; font-size: 10.5px; line-height: 1.5; color: var(--faint); }
 
 /* ---------- songs / split view ---------- */

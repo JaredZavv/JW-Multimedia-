@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -30,6 +31,7 @@ struct AppState {
     video_generation: AtomicU64,
     remote: Mutex<Option<RemoteHandle>>,
     remote_state: RemoteState,
+    updater_status: Mutex<UpdateStatus>,
     base_dir: PathBuf,
 }
 
@@ -150,6 +152,472 @@ fn normalized_ui_scale(percent: i32) -> i32 {
 fn persist_config(app: &AppHandle, cfg: &Config) -> Result<(), String> {
     let text = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
     fs::write(config_file(app), text).map_err(|e| e.to_string())
+}
+
+const GITHUB_RELEASES_LATEST: &str = "https://api.github.com/repos/JaredZavv/JW-Multimedia-/releases/latest";
+const GITHUB_COMMITS_MAIN: &str = "https://api.github.com/repos/JaredZavv/JW-Multimedia-/commits/main";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct UpdateStatus {
+    current_version: String,
+    latest_version: String,
+    available: bool,
+    checking: bool,
+    downloading: bool,
+    installing: bool,
+    progress: f64,
+    message: String,
+    release_url: String,
+    asset_name: String,
+    asset_url: String,
+    asset_size: u64,
+    asset_digest: String,
+    latest_commit: String,
+    current_commit: String,
+    commit_changed: bool,
+    error: String,
+}
+
+impl Default for UpdateStatus {
+    fn default() -> Self {
+        Self {
+            current_version: env!("CARGO_PKG_VERSION").to_string(),
+            latest_version: String::new(),
+            available: false,
+            checking: false,
+            downloading: false,
+            installing: false,
+            progress: 0.0,
+            message: String::new(),
+            release_url: String::new(),
+            asset_name: String::new(),
+            asset_url: String::new(),
+            asset_size: 0,
+            asset_digest: String::new(),
+            latest_commit: String::new(),
+            current_commit: env!("JWM_BUILD_COMMIT").to_string(),
+            commit_changed: false,
+            error: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct UpdateAsset {
+    name: String,
+    url: String,
+    size: u64,
+    digest: String,
+}
+
+fn parse_version_parts(value: &str) -> (u32, u32, u32) {
+    let cleaned = value.trim().trim_start_matches(['v', 'V']);
+    let core = cleaned.split(['-', '+']).next().unwrap_or(cleaned);
+    let mut parts = core.split('.').map(|part| {
+        part.chars()
+            .take_while(|character| character.is_ascii_digit())
+            .collect::<String>()
+            .parse::<u32>()
+            .unwrap_or(0)
+    });
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+fn version_is_newer(latest: &str, current: &str) -> bool {
+    parse_version_parts(latest) > parse_version_parts(current)
+}
+
+fn github_get_json(client: &reqwest::blocking::Client, url: &str) -> Result<serde_json::Value, String> {
+    let response = client
+        .get(url)
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+        .send()
+        .map_err(|e| format!("No se pudo conectar con GitHub: {e}"))?;
+    let status = response.status();
+    let text = response.text().map_err(|e| e.to_string())?;
+    if !status.is_success() {
+        return Err(format!("GitHub respondió HTTP {status}"));
+    }
+    serde_json::from_str(&text).map_err(|e| format!("Respuesta de GitHub no válida: {e}"))
+}
+
+fn select_update_asset(release: &serde_json::Value) -> Result<UpdateAsset, String> {
+    let assets = release
+        .get("assets")
+        .and_then(|value| value.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let choose = |predicate: &dyn Fn(&str) -> bool| -> Option<UpdateAsset> {
+        assets.iter().find_map(|asset| {
+            let name = asset.get("name")?.as_str()?.to_string();
+            if !predicate(&name.to_ascii_lowercase()) {
+                return None;
+            }
+            Some(UpdateAsset {
+                name,
+                url: asset.get("browser_download_url")?.as_str()?.to_string(),
+                size: asset.get("size").and_then(|v| v.as_u64()).unwrap_or(0),
+                digest: asset
+                    .get("digest")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+            })
+        })
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        let exe_name = std::env::current_exe()
+            .ok()
+            .and_then(|path| path.file_name().map(|name| name.to_string_lossy().to_ascii_lowercase()))
+            .unwrap_or_default();
+        let portable = exe_name.contains("portable");
+        if portable {
+            return choose(&|name| {
+                name.contains("windows") && name.contains("portable") && name.ends_with(".exe")
+            })
+            .ok_or_else(|| "La release no incluye el ejecutable portable de Windows".to_string());
+        }
+        return choose(&|name| name.contains("windows") && name.contains("setup") && name.ends_with(".exe"))
+            .ok_or_else(|| "La release no incluye el instalador de Windows".to_string());
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Some(asset) = choose(&|name| name.ends_with(".appimage")) {
+            return Ok(asset);
+        }
+        if let Some(asset) = choose(&|name| name.ends_with(".tar.gz") && name.contains("linux")) {
+            return Ok(asset);
+        }
+        Err("La release no incluye un paquete para esta plataforma".into())
+    }
+}
+
+fn check_updates_blocking(current_version: String, current_commit: String) -> UpdateStatus {
+    let client = match reqwest::blocking::Client::builder()
+        .user_agent(JW_USER_AGENT)
+        .timeout(Duration::from_secs(30))
+        .build()
+    {
+        Ok(client) => client,
+        Err(error) => {
+            return UpdateStatus {
+                current_version,
+                current_commit,
+                error: format!("No se pudo iniciar la consulta: {error}"),
+                message: format!("No se pudo iniciar la consulta: {error}"),
+                ..UpdateStatus::default()
+            }
+        }
+    };
+    let mut status = UpdateStatus {
+        current_version: current_version.clone(),
+        current_commit: current_commit.clone(),
+        ..UpdateStatus::default()
+    };
+    let release = match github_get_json(&client, GITHUB_RELEASES_LATEST) {
+        Ok(value) => value,
+        Err(error) => {
+            status.error = error.clone();
+            status.message = error;
+            return status;
+        }
+    };
+    let tag = release
+        .get("tag_name")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_string();
+    status.latest_version = tag.clone();
+    status.release_url = release
+        .get("html_url")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_string();
+    status.available = version_is_newer(&tag, &current_version);
+    if status.available {
+        match select_update_asset(&release) {
+            Ok(asset) => {
+                status.asset_name = asset.name;
+                status.asset_url = asset.url;
+                status.asset_size = asset.size;
+                status.asset_digest = asset.digest;
+            }
+            Err(error) => {
+                status.available = false;
+                status.error = error.clone();
+                status.message = error;
+            }
+        }
+    }
+    if let Ok(value) = github_get_json(&client, GITHUB_COMMITS_MAIN) {
+        if let Some(sha) = value.get("sha").and_then(|v| v.as_str()) {
+            status.latest_commit = sha.to_string();
+            status.commit_changed = current_commit != "unknown"
+                && !current_commit.is_empty()
+                && !sha.starts_with(&current_commit[..current_commit.len().min(7)])
+                && !current_commit.starts_with(&sha[..sha.len().min(7)]);
+        }
+    }
+    if status.available {
+        status.message = format!("Actualización disponible: {tag}");
+    } else if status.commit_changed {
+        status.message = "Hay cambios nuevos en GitHub; aún no hay una release para instalar.".into();
+    } else if status.error.is_empty() {
+        status.message = format!("La aplicación está actualizada (v{current_version}).");
+    }
+    status
+}
+
+fn emit_updater_status(app: &AppHandle, status: &UpdateStatus) {
+    if app.try_state::<AppState>().is_some() {
+        let state = app.state::<AppState>();
+        *lock(&state.updater_status) = status.clone();
+    }
+    let _ = app.emit("updater-status", status);
+}
+
+#[tauri::command]
+async fn updater_status(state: State<'_, AppState>) -> Result<UpdateStatus, String> {
+    Ok(lock(&state.updater_status).clone())
+}
+
+#[tauri::command]
+async fn updater_check(app: AppHandle, state: State<'_, AppState>) -> Result<UpdateStatus, String> {
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let current_commit = env!("JWM_BUILD_COMMIT").to_string();
+    {
+        let mut status = lock(&state.updater_status);
+        status.checking = true;
+        status.error.clear();
+        status.message = "Buscando actualizaciones…".into();
+        let snapshot = status.clone();
+        drop(status);
+        let _ = app.emit("updater-status", snapshot);
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        check_updates_blocking(current_version, current_commit)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let mut status = result;
+    status.checking = false;
+    emit_updater_status(&app, &status);
+    Ok(status)
+}
+
+fn hex_digest(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn download_update_asset(
+    app: &AppHandle,
+    status: &mut UpdateStatus,
+    asset_path: &Path,
+) -> Result<(), String> {
+    let client = reqwest::blocking::Client::builder()
+        .user_agent(JW_USER_AGENT)
+        .timeout(Duration::from_secs(900))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let response = client
+        .get(&status.asset_url)
+        .header(reqwest::header::ACCEPT, "application/octet-stream")
+        .send()
+        .map_err(|e| format!("No se pudo descargar la actualización: {e}"))?;
+    let http_status = response.status();
+    if !http_status.is_success() {
+        return Err(format!("GitHub respondió HTTP {http_status} al descargar la actualización"));
+    }
+    let total = response.content_length().unwrap_or(status.asset_size);
+    let part_path = asset_path.with_extension("part");
+    let mut file = fs::File::create(&part_path)
+        .map_err(|e| format!("No se pudo crear el archivo de actualización: {e}"))?;
+    let mut response = response;
+    let mut buffer = vec![0u8; 128 * 1024];
+    let mut received = 0u64;
+    let mut hasher = sha2::Sha256::new();
+    use sha2::Digest;
+    let mut last_emit = Instant::now();
+    loop {
+        let read = response
+            .read(&mut buffer)
+            .map_err(|e| format!("Error descargando la actualización: {e}"))?;
+        if read == 0 {
+            break;
+        }
+        file.write_all(&buffer[..read])
+            .map_err(|e| format!("Error guardando la actualización: {e}"))?;
+        hasher.update(&buffer[..read]);
+        received += read as u64;
+        if last_emit.elapsed() >= Duration::from_millis(180) {
+            status.progress = if total > 0 {
+                (received as f64 / total as f64 * 100.0).min(100.0)
+            } else {
+                0.0
+            };
+            status.message = format!("Descargando actualización… {:.0} %", status.progress);
+            emit_updater_status(app, status);
+            last_emit = Instant::now();
+        }
+    }
+    file.flush().map_err(|e| e.to_string())?;
+    drop(file);
+    if let Some(expected) = status
+        .asset_digest
+        .strip_prefix("sha256:")
+        .or_else(|| status.asset_digest.strip_prefix("SHA256:"))
+    {
+        let actual = hex_digest(&hasher.finalize());
+        if !actual.eq_ignore_ascii_case(expected.trim()) {
+            let _ = fs::remove_file(&part_path);
+            return Err("La actualización descargada no coincide con el SHA-256 publicado".into());
+        }
+    }
+    fs::rename(&part_path, asset_path)
+        .map_err(|e| format!("No se pudo finalizar la descarga de la actualización: {e}"))?;
+    status.progress = 100.0;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn launch_windows_update(asset_path: &Path, asset_name: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let script = asset_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("apply-update.cmd");
+    let portable = asset_name.to_ascii_lowercase().contains("portable");
+    let body = if portable {
+        format!(
+            "@echo off\r\nping -n 3 127.0.0.1 >nul\r\ncopy /Y \"{}\" \"{}\" >nul\r\nstart \"\" \"{}\"\r\ndel \"%~f0\"\r\n",
+            asset_path.display(),
+            exe.display(),
+            exe.display()
+        )
+    } else {
+        format!(
+            "@echo off\r\nping -n 3 127.0.0.1 >nul\r\n\"{}\" /S\r\nstart \"\" \"{}\"\r\ndel \"%~f0\"\r\n",
+            asset_path.display(),
+            exe.display()
+        )
+    };
+    fs::write(&script, body).map_err(|e| format!("No se pudo preparar la actualización: {e}"))?;
+    let mut command = Command::new("cmd");
+    command
+        .arg("/C")
+        .arg(&script)
+        .current_dir(script.parent().unwrap_or_else(|| Path::new(".")))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .creation_flags(0x08000000);
+    command
+        .spawn()
+        .map_err(|e| format!("No se pudo iniciar la instalación automática: {e}"))?;
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn launch_windows_update(asset_path: &Path, _asset_name: &str) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let target = std::env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+        .or_else(|| std::env::current_exe().ok())
+        .ok_or_else(|| "No se pudo determinar la ruta del ejecutable".to_string())?;
+    let parent = target
+        .parent()
+        .ok_or_else(|| "No se pudo determinar la carpeta del ejecutable".to_string())?;
+    let temp = parent.join(format!(
+        ".{}.update",
+        target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("jwmultimedia")
+    ));
+    fs::copy(asset_path, &temp)
+        .map_err(|e| format!("No se pudo copiar la actualización: {e}"))?;
+    fs::set_permissions(&temp, fs::Permissions::from_mode(0o755))
+        .map_err(|e| format!("No se pudo marcar la actualización como ejecutable: {e}"))?;
+    fs::rename(&temp, &target)
+        .map_err(|e| format!("No se pudo reemplazar el ejecutable: {e}"))?;
+    Command::new(&target)
+        .spawn()
+        .map_err(|e| format!("No se pudo reiniciar la aplicación actualizada: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn updater_install(app: AppHandle, state: State<'_, AppState>) -> Result<UpdateStatus, String> {
+    let mut status = lock(&state.updater_status).clone();
+    if !status.available || status.asset_url.is_empty() {
+        return Err("No hay una actualización disponible".into());
+    }
+    if status.downloading || status.installing {
+        return Ok(status);
+    }
+    status.downloading = true;
+    status.installing = false;
+    status.progress = 0.0;
+    status.error.clear();
+    status.message = "Descargando actualización…".into();
+    emit_updater_status(&app, &status);
+
+    let updates_dir = app
+        .path()
+        .app_cache_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("updates");
+    fs::create_dir_all(&updates_dir)
+        .map_err(|e| format!("No se pudo crear la carpeta de actualizaciones: {e}"))?;
+    let asset_path = updates_dir.join(&status.asset_name);
+    let app_download = app.clone();
+    let mut download_status = status.clone();
+    let download_path = asset_path.clone();
+    let download_result = tauri::async_runtime::spawn_blocking(move || {
+        let result = download_update_asset(&app_download, &mut download_status, &download_path);
+        (result, download_status)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let (download_result, updated_status) = download_result;
+    status = updated_status;
+    status.downloading = false;
+    if let Err(error) = download_result {
+        status.available = true;
+        status.error = error.clone();
+        status.message = error;
+        emit_updater_status(&app, &status);
+        return Err(status.error.clone());
+    }
+    status.installing = true;
+    status.message = "Instalando actualización en segundo plano…".into();
+    emit_updater_status(&app, &status);
+    let launch_result = launch_windows_update(&asset_path, &status.asset_name);
+    if let Err(error) = launch_result {
+        status.installing = false;
+        status.error = error.clone();
+        status.message = error;
+        emit_updater_status(&app, &status);
+        return Err(status.error.clone());
+    }
+    status.message = "Reiniciando para aplicar la actualización…".into();
+    emit_updater_status(&app, &status);
+    let app_exit = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        app_exit.exit(0);
+    });
+    Ok(status)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -390,6 +858,91 @@ fn fetch_items(
             .unwrap_or_else(|| format!("jw.org respondió HTTP {status}")));
     }
     Ok(jworg::parse_response(&text)?.items)
+}
+
+fn download_xl_image(
+    client: &reqwest::blocking::Client,
+    images_dir: &Path,
+    name: &str,
+) -> bool {
+    let target = images_dir.join(name);
+    if !target.is_file() {
+        return false;
+    }
+    let Some(url) = meeting::xl_image_url(name) else {
+        return false;
+    };
+    let response = match client.get(&url).send() {
+        Ok(response) => response,
+        Err(error) => {
+            eprintln!("No se pudo descargar la imagen XL {name}: {error}");
+            return false;
+        }
+    };
+    if !response.status().is_success() {
+        eprintln!(
+            "jw.org respondió HTTP {} para la imagen XL {name}",
+            response.status()
+        );
+        return false;
+    }
+    let is_image = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.to_ascii_lowercase().starts_with("image/"));
+    if !is_image {
+        eprintln!("La respuesta XL de {name} no es una imagen");
+        return false;
+    }
+    let bytes = match response.bytes() {
+        Ok(bytes) if !bytes.is_empty() => bytes,
+        Ok(_) => return false,
+        Err(error) => {
+            eprintln!("No se pudo leer la imagen XL {name}: {error}");
+            return false;
+        }
+    };
+    let temporary = images_dir.join(format!(".{name}.xl.part"));
+    if let Err(error) = fs::write(&temporary, &bytes) {
+        eprintln!("No se pudo guardar la imagen XL {name}: {error}");
+        return false;
+    }
+    if let Err(error) = fs::rename(&temporary, &target) {
+        let _ = fs::remove_file(&temporary);
+        eprintln!("No se pudo reemplazar la imagen {name} por su versión XL: {error}");
+        return false;
+    }
+    true
+}
+
+/// Replace EPUB preview images with their high-resolution jw.org versions.
+/// If an XL image cannot be downloaded, the EPUB image already on disk stays.
+fn upgrade_images_to_xl(
+    client: &reqwest::blocking::Client,
+    images_dir: &Path,
+    names: &[String],
+) {
+    if names.is_empty() {
+        return;
+    }
+    let next = AtomicUsize::new(0);
+    let workers = names.len().min(4);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            let next = &next;
+            let names = names;
+            let client = client;
+            let images_dir = images_dir;
+            scope.spawn(move || loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                let Some(name) = names.get(index) else {
+                    break;
+                };
+                download_xl_image(client, images_dir, name);
+            });
+        }
+    });
 }
 
 fn media_url(publication: &str, language: &str, track: i32, issue: Option<&str>) -> String {
@@ -684,6 +1237,7 @@ fn sync_meeting_impl(
     // Images used by the current week only.
     let image_names = meeting::extract_images_named(&epub_bytes, &images_dir, &week.images)
         .map_err(|e| format!("No se pudieron extraer las imágenes de la semana: {e}"))?;
+    upgrade_images_to_xl(&client, &images_dir, &image_names);
     for name in image_names {
         let path = images_dir.join(&name);
         items.push(MeetingItem {
@@ -747,6 +1301,9 @@ fn sync_meeting_impl(
         }
         match meeting::extract_publication_images(&publication_epub, &images_dir, &citations) {
             Ok(images) => {
+                let image_names: Vec<String> =
+                    images.iter().map(|image| image.name.clone()).collect();
+                upgrade_images_to_xl(&client, &images_dir, &image_names);
                 for image in images {
                     let path = images_dir.join(&image.name);
                     if !path.is_file() {
@@ -1329,6 +1886,7 @@ fn sync_weekend_impl(
     };
     let image_names = meeting::extract_images_named(&bytes, &images_dir, &week.images)
         .map_err(|e| format!("No se pudieron extraer las imágenes: {e}"))?;
+    upgrade_images_to_xl(&client, &images_dir, &image_names);
     for name in image_names {
         let path = images_dir.join(&name);
         items.push(MeetingItem {
@@ -3575,6 +4133,7 @@ pub fn run() {
                 video_generation: AtomicU64::new(0),
                 remote: Mutex::new(None),
                 remote_state: remote_state.clone(),
+                updater_status: Mutex::new(UpdateStatus::default()),
                 base_dir,
             });
 
@@ -3626,6 +4185,9 @@ pub fn run() {
             get_config,
             get_base_dir,
             save_config,
+            updater_status,
+            updater_check,
+            updater_install,
             set_ui_scale,
             crono_set_size,
             year_text,
@@ -3747,6 +4309,30 @@ mod tests {
             assert!(result.text.contains("115:11"), "{}", result.text);
         }
         let _ = fs::remove_file(cache);
+    }
+
+    #[test]
+    fn checks_public_github_updater_when_requested() {
+        let Ok(flag) = std::env::var("UPDATER_TEST") else {
+            return;
+        };
+        if flag.trim().is_empty() {
+            return;
+        }
+        let status = check_updates_blocking("0.1.0".into(), "unknown".into());
+        assert!(status.error.is_empty(), "{}", status.error);
+        assert!(status.available, "latest={} current={}", status.latest_version, status.current_version);
+        assert!(!status.asset_name.is_empty());
+        assert!(status.asset_url.starts_with("https://"));
+        assert!(!status.latest_commit.is_empty());
+    }
+
+    #[test]
+    fn compares_update_versions() {
+        assert!(version_is_newer("v0.1.2", "0.1.1"));
+        assert!(version_is_newer("0.2.0", "0.1.9"));
+        assert!(!version_is_newer("v0.1.1", "0.1.1"));
+        assert!(!version_is_newer("v0.1.0", "0.1.1"));
     }
 
     #[test]

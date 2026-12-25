@@ -29,6 +29,7 @@ Construida con **Rust + Tauri 2**, funciona en **Linux y Windows** usando el Web
 - **Limpieza automática:** elimina carpetas de reuniones con más de un mes de antigüedad, conservando siempre las canciones.
 - **Perfiles e idioma:** importación de `perfiles.txt`, selector Español / English en la barra superior y configuración completa del idioma de contenido.
 - **Instalador Windows:** selector de idioma de instalación (Español / English) que configura la interfaz y el contenido de jw.org en ese idioma.
+- **Actualizaciones automáticas:** consulta el repositorio de GitHub, avisa cuando hay una release nueva y la instala en segundo plano conservando la configuración y los datos.
 
 ## Descargar
 
@@ -124,6 +125,7 @@ El instalador incluye el bootstrapper de WebView2 y permite instalar por usuario
 9. En **Descargas** consulta y descarga publicaciones o multimedia desde jw.org.
 10. En **Ajustes → General** cambia el idioma de la interfaz y el tamaño de la UI. Si eliges English desde la barra superior, el idioma del contenido se ajusta a inglés cuando corresponde.
 11. Con **Actualizar programa y multimedia cada lunes** activado (por defecto), la app sincroniza automáticamente el cuaderno, las imágenes, los videos, las canciones y las publicaciones de la semana actual.
+12. La app comprueba el repositorio de GitHub al iniciar y cada pocos minutos. Si hay una release nueva muestra **Actualización disponible**; al pulsarla descarga e instala la actualización automáticamente sin borrar la configuración.
 
 ## Arquitectura
 
