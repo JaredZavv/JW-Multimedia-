@@ -1753,7 +1753,7 @@ dependencies = [
 
 [[package]]
 name = "jwm-core"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "chrono",
  "quick-xml",
@@ -1765,7 +1765,7 @@ dependencies = [
 
 [[package]]
 name = "jwmultimedia"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "chrono",
  "jwm-core",

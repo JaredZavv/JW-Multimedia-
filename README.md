@@ -37,12 +37,12 @@ Los paquetes están disponibles en la página de releases del repositorio:
 
 - **Linux:** archivo `.AppImage`. Dale permisos de ejecución y ábrelo:
   ```bash
-  chmod +x JW-Multimedia-Plus-0.1.11-linux-x86_64.AppImage
-  ./JW-Multimedia-Plus-0.1.11-linux-x86_64.AppImage
+  chmod +x JW-Multimedia-Plus-0.1.12-linux-x86_64.AppImage
+  ./JW-Multimedia-Plus-0.1.12-linux-x86_64.AppImage
   ```
   Si el sistema no tiene FUSE:
   ```bash
-  ./JW-Multimedia-Plus-0.1.11-linux-x86_64.AppImage --appimage-extract-and-run
+  ./JW-Multimedia-Plus-0.1.12-linux-x86_64.AppImage --appimage-extract-and-run
   ```
 - **Windows:** ejecuta el instalador `...-windows-x64-setup.exe` y elige el idioma de instalación. También se publica una versión portable.
 

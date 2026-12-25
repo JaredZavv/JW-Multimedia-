@@ -1,7 +1,7 @@
 # Estado del Proyecto: JW Multimedia + (Rust + Tauri)
 
 **Fecha:** Diciembre 2026  
-**Versión actual:** `0.1.11`  
+**Versión actual:** `0.1.12`  
 **Objetivo:** Reimplementación moderna, ligera y multiplataforma (Linux y Windows) de `JMultimedia.exe` (originalmente en .NET Framework 4.7.2 / VLC / DevExpress) utilizando **Rust** en el backend y **Tauri 2 (WebKitGTK / WebView2)** en la interfaz de usuario.
 
 ---
