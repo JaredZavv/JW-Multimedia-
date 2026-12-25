@@ -4188,17 +4188,6 @@ function wire() {
   $("#bible-select-range").onclick = applyBibleRange;
   $("#bible-save-later").onclick = saveBibleReading;
   $("#bible-queue-project").onclick = projectBibleQueue;
-  $("#btn-import-legacy").onclick = async () => {
-    const dir = $("#cfg-legacy").value.trim();
-    if (!dir) return toast(T("Escribe la carpeta de JMultimedia"));
-    try {
-      const profiles = await invoke("import_legacy_profiles", { dir });
-      state.profiles = profiles;
-      toast(plural(profiles.length, "perfil importado", "perfiles importados"));
-    } catch (err) {
-      toast(String(err));
-    }
-  };
 
   $("#crono-start").onclick = toggleCrono;
   $("#side-crono-start").onclick = toggleCrono;

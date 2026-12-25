@@ -902,9 +902,69 @@ fn parse_study_marker(marker: &str) -> Option<StudyPublicationRef> {
     })
 }
 
+fn citation_link_text(section_html: &str, id: &str) -> Option<String> {
+    let lower = section_html.to_ascii_lowercase();
+    let needle = format!("#pcitation{id}");
+    let mut offset = 0;
+    while let Some(relative) = lower[offset..].find("<a") {
+        let open = offset + relative;
+        let after_name = open + "<a".len();
+        if lower
+            .as_bytes()
+            .get(after_name)
+            .is_some_and(|byte| !byte.is_ascii_whitespace() && *byte != b'>')
+        {
+            offset = after_name;
+            continue;
+        }
+        let Some(tag_end_relative) = section_html[after_name..].find('>') else {
+            break;
+        };
+        let tag_end = after_name + tag_end_relative;
+        let tag = &section_html[after_name..tag_end];
+        let href = attr_value(tag, "href").unwrap_or_default();
+        let href_lower = href.to_ascii_lowercase();
+        let matches_id = href_lower.find(&needle).is_some_and(|position| {
+            href_lower
+                .as_bytes()
+                .get(position + needle.len())
+                .map_or(true, |byte| !byte.is_ascii_digit())
+        });
+        let text_start = tag_end + 1;
+        let close = find_ci(section_html, "</a>", text_start)?;
+        if matches_id {
+            let text = html_plain(&section_html[text_start..close]);
+            if !text.is_empty() {
+                return Some(text);
+            }
+        }
+        offset = close + "</a>".len();
+    }
+    None
+}
+
+fn has_study_scope_keyword(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    [
+        "párr",
+        "parrafo",
+        "párrafo",
+        "paragraph",
+        "pars.",
+        "recuadro",
+        "sidebar",
+        "box ",
+        "boxes",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+}
+
 /// Citations from the Congregation Bible Study section that reference a study
 /// publication. The workbook can change publication, so this is read from each
-/// week's own citations instead of hardcoding a code.
+/// week's own citations instead of hardcoding a code. The extracted marker gives
+/// the publication/pages, while the visible link text adds details such as the
+/// paragraphs and boxes that belong to that specific week.
 pub fn study_publication_refs(
     week_html: &str,
     extracted_html: Option<&str>,
@@ -915,15 +975,43 @@ pub fn study_publication_refs(
     let Some(extracted) = extracted_html else {
         return Vec::new();
     };
-    let mut references = Vec::new();
+    let mut groups: Vec<(StudyPublicationRef, Vec<String>)> = Vec::new();
     for id in citation_marker_ids(section) {
         let Some(marker) = extracted_citation_text(extracted, &id) else {
             continue;
         };
-        if let Some(reference) = parse_study_marker(&marker) {
-            if !references.contains(&reference) {
-                references.push(reference);
+        let Some(reference) = parse_study_marker(&marker) else {
+            continue;
+        };
+        let visible = citation_link_text(section, &id).unwrap_or_default();
+        if let Some((_, fragments)) = groups
+            .iter_mut()
+            .find(|(existing, _)| *existing == reference)
+        {
+            if !visible.is_empty() && !fragments.contains(&visible) {
+                fragments.push(visible);
             }
+        } else {
+            let fragments = if visible.is_empty() {
+                Vec::new()
+            } else {
+                vec![visible]
+            };
+            groups.push((reference, fragments));
+        }
+    }
+    let mut references = Vec::new();
+    for (mut reference, fragments) in groups {
+        let combined = fragments.join(" ");
+        if !combined.is_empty() && has_study_scope_keyword(&combined) {
+            if reference.title.is_empty() {
+                reference.title = clean_title_text(&combined);
+            } else if !reference.title.to_lowercase().contains(&combined.to_lowercase()) {
+                reference.title = clean_title_text(&format!("{} {}", reference.title, combined));
+            }
+        }
+        if !references.contains(&reference) {
+            references.push(reference);
         }
     }
     references
@@ -1726,6 +1814,478 @@ struct PublicationDocument {
     title: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum BoxSelector {
+    Code(String),
+    Title(String),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct StudyScope {
+    paragraph_ranges: Vec<(i32, i32)>,
+    boxes: Vec<BoxSelector>,
+}
+
+impl StudyScope {
+    fn is_empty(&self) -> bool {
+        self.paragraph_ranges.is_empty() && self.boxes.is_empty()
+    }
+}
+
+fn has_word_boundary_before(text: &str, position: usize) -> bool {
+    text[..position]
+        .chars()
+        .next_back()
+        .map_or(true, |character| !character.is_alphabetic())
+}
+
+fn has_word_boundary_after(text: &str, position: usize) -> bool {
+    text[position..]
+        .chars()
+        .next()
+        .map_or(true, |character| !character.is_alphabetic())
+}
+
+fn parse_paragraph_ranges_from_tail(tail: &str) -> Vec<(i32, i32)> {
+    let mut ranges = Vec::new();
+    let mut tokens = tail.split_whitespace().peekable();
+    while let Some(raw_token) = tokens.next() {
+        let token = raw_token.trim_matches(|character: char| {
+            matches!(character, ',' | ';' | ':' | '.' | '(' | ')')
+        });
+        if token.is_empty() {
+            continue;
+        }
+        let lower = token.to_lowercase();
+        if matches!(lower.as_str(), "y" | "and" | "e") {
+            let next_starts_number = tokens
+                .peek()
+                .is_some_and(|next| next.chars().next().is_some_and(|character| character.is_ascii_digit()));
+            if next_starts_number {
+                continue;
+            }
+            break;
+        }
+        let mut numbers = token.split(['-', '–', '—']);
+        let Some(first_text) = numbers.next() else {
+            break;
+        };
+        let Ok(first) = first_text.parse::<i32>() else {
+            break;
+        };
+        if first <= 0 {
+            break;
+        }
+        let second = numbers
+            .next()
+            .and_then(|value| value.parse::<i32>().ok())
+            .filter(|value| *value >= first)
+            .unwrap_or(first);
+        ranges.push((first, second));
+    }
+    ranges
+}
+
+fn parse_paragraph_ranges(title: &str) -> Vec<(i32, i32)> {
+    let lower = title.to_lowercase();
+    let keywords = [
+        "párrafos",
+        "párrafo",
+        "párrs.",
+        "párrs",
+        "párr.",
+        "párr",
+        "paragraphs",
+        "paragraph",
+        "pars.",
+        "pars",
+        "par.",
+    ];
+    let mut ranges = Vec::new();
+    for keyword in keywords {
+        let mut offset = 0;
+        while let Some(relative) = lower[offset..].find(keyword) {
+            let position = offset + relative;
+            let end = position + keyword.len();
+            if !has_word_boundary_before(&lower, position)
+                || !has_word_boundary_after(&lower, end)
+            {
+                offset = end;
+                continue;
+            }
+            let tail = title[end..].trim_start_matches(|character: char| {
+                character.is_whitespace() || matches!(character, '.' | ':' | ',')
+            });
+            let parsed = parse_paragraph_ranges_from_tail(tail);
+            if !parsed.is_empty() {
+                for range in parsed {
+                    if !ranges.contains(&range) {
+                        ranges.push(range);
+                    }
+                }
+                break;
+            }
+            offset = end;
+        }
+    }
+    ranges
+}
+
+fn parse_box_selectors(title: &str) -> Vec<BoxSelector> {
+    let lower = title.to_lowercase();
+    let keywords = [
+        "recuadros",
+        "recuadro",
+        "sidebars",
+        "sidebar",
+        "boxes",
+        "box",
+    ];
+    let mut selectors = Vec::new();
+    for keyword in keywords {
+        let mut offset = 0;
+        while let Some(relative) = lower[offset..].find(keyword) {
+            let position = offset + relative;
+            let end = position + keyword.len();
+            if !has_word_boundary_before(&lower, position)
+                || !has_word_boundary_after(&lower, end)
+            {
+                offset = end;
+                continue;
+            }
+            let mut rest = title[end..].trim_start_matches(|character: char| {
+                character.is_whitespace() || matches!(character, '.' | ':' | ',')
+            });
+            loop {
+                rest = rest.trim_start_matches(|character: char| {
+                    character.is_whitespace() || matches!(character, ',' | ';' | '.' | ':')
+                });
+                if rest.is_empty() {
+                    break;
+                }
+                let first = rest.chars().next().unwrap();
+                if matches!(first, '“' | '”' | '"' | '«' | '»' | '‘' | '’' | '\'') {
+                    let closers: &[char] = match first {
+                        '“' => &['”', '"'],
+                        '«' => &['»'],
+                        '‘' => &['’', '\''],
+                        '\'' => &['\'', '’'],
+                        '"' => &['"', '”'],
+                        _ => &['”', '"'],
+                    };
+                    let after_open = &rest[first.len_utf8()..];
+                    let close = after_open
+                        .char_indices()
+                        .find(|(_, character)| closers.contains(character))
+                        .map(|(index, _)| index);
+                    let Some(close) = close else {
+                        break;
+                    };
+                    let content = &after_open[..close];
+                    let normalized = normalize_label(content);
+                    if !normalized.is_empty() {
+                        let selector = BoxSelector::Title(normalized);
+                        if !selectors.contains(&selector) {
+                            selectors.push(selector);
+                        }
+                    }
+                    let closing_len = after_open[close..]
+                        .chars()
+                        .next()
+                        .map_or(0, |character| character.len_utf8());
+                    rest = &after_open[close + closing_len..];
+                } else if first.is_ascii_alphanumeric() {
+                    let token_end = rest
+                        .find(|character: char| {
+                            character.is_whitespace()
+                                || matches!(character, ',' | ';' | '.' | ':' | '“' | '”')
+                        })
+                        .unwrap_or(rest.len());
+                    let raw_token = &rest[..token_end];
+                    let token = raw_token.trim_matches(|character: char| {
+                        matches!(character, ',' | ';' | '.' | ':' | '(' | ')')
+                    });
+                    let lower_token = token.to_lowercase();
+                    if matches!(lower_token.as_str(), "y" | "and" | "e") {
+                        rest = &rest[token_end..];
+                        let next = rest.trim_start();
+                        if next
+                            .chars()
+                            .next()
+                            .is_some_and(|character| {
+                                character.is_ascii_digit()
+                                    || matches!(
+                                        character,
+                                        '“' | '”' | '"' | '«' | '‘' | '\''
+                                    )
+                            })
+                        {
+                            continue;
+                        }
+                        break;
+                    }
+                    let looks_like_code = token.chars().any(|character| character.is_ascii_digit())
+                        && token.chars().any(|character| character.is_ascii_alphabetic());
+                    if !looks_like_code {
+                        break;
+                    }
+                    let selector = BoxSelector::Code(normalize_label(token));
+                    if !selectors.contains(&selector) {
+                        selectors.push(selector);
+                    }
+                    rest = &rest[token_end..];
+                } else {
+                    break;
+                }
+
+                let next = rest.trim_start();
+                if let Some(after_separator) = next.strip_prefix(',') {
+                    rest = after_separator;
+                    continue;
+                }
+                if let Some(after_separator) = next.strip_prefix(';') {
+                    rest = after_separator;
+                    continue;
+                }
+                if next.chars().next().is_some_and(|character| character.is_ascii_digit()) {
+                    rest = next;
+                    continue;
+                }
+                let lower_next = next.to_lowercase();
+                if lower_next.starts_with("y ")
+                    || lower_next.starts_with("and ")
+                    || lower_next.starts_with("e ")
+                {
+                    let skip = next
+                        .char_indices()
+                        .nth(1)
+                        .map_or(next.len(), |(index, _)| index);
+                    rest = &next[skip..];
+                    let candidate = rest.trim_start();
+                    if candidate.chars().next().is_some_and(|character| {
+                        character.is_ascii_digit()
+                            || matches!(
+                                character,
+                                '“' | '”' | '"' | '«' | '‘' | '\''
+                            )
+                    }) {
+                        continue;
+                    }
+                }
+                break;
+            }
+            offset = end;
+        }
+    }
+    selectors
+}
+
+fn study_scope(reference: &StudyPublicationRef) -> StudyScope {
+    StudyScope {
+        paragraph_ranges: parse_paragraph_ranges(&reference.title),
+        boxes: parse_box_selectors(&reference.title),
+    }
+}
+
+#[derive(Debug, Clone)]
+struct BoxRegion {
+    start: usize,
+    end: usize,
+    code: Option<String>,
+    title: String,
+}
+
+fn div_element_end(lower: &str, start: usize) -> usize {
+    let mut depth = 0usize;
+    let mut cursor = start;
+    while cursor < lower.len() {
+        let next_open = lower[cursor..]
+            .find("<div")
+            .map(|relative| cursor + relative)
+            .filter(|position| {
+                lower.as_bytes().get(position + 4).is_some_and(|byte| {
+                    byte.is_ascii_whitespace() || *byte == b'>' || *byte == b'/'
+                })
+            });
+        let next_close = lower[cursor..]
+            .find("</div")
+            .map(|relative| cursor + relative);
+        match (next_open, next_close) {
+            (Some(open), Some(close)) if close < open => {
+                depth = depth.saturating_sub(1);
+                cursor = close + "</div".len();
+                if depth == 0 {
+                    return lower[cursor..]
+                        .find('>')
+                        .map_or(cursor, |relative| cursor + relative + 1);
+                }
+            }
+            (Some(open), _) => {
+                depth += 1;
+                cursor = open + "<div".len();
+            }
+            (None, Some(close)) => {
+                depth = depth.saturating_sub(1);
+                cursor = close + "</div".len();
+                if depth == 0 {
+                    return lower[cursor..]
+                        .find('>')
+                        .map_or(cursor, |relative| cursor + relative + 1);
+                }
+            }
+            (None, None) => break,
+        }
+    }
+    lower.len()
+}
+
+fn box_regions(text: &str) -> Vec<BoxRegion> {
+    let lower = text.to_ascii_lowercase();
+    let mut regions = Vec::new();
+    let mut offset = 0;
+    while let Some(relative) = lower[offset..].find("boxsupplement") {
+        let class_position = offset + relative;
+        let Some(div_start) = lower[..class_position].rfind("<div") else {
+            offset = class_position + "boxsupplement".len();
+            continue;
+        };
+        let end = div_element_end(&lower, div_start);
+        if end > div_start {
+            let region_lower = &lower[div_start..end];
+            if let Some(title_relative) = region_lower.find("boxttl") {
+                let title_class = div_start + title_relative;
+                let title_div_start = lower[..title_class].rfind("<div").unwrap_or(div_start);
+                let title_end = div_element_end(&lower, title_div_start).min(end);
+                let plain = html_plain(&text[title_div_start..title_end]);
+                let mut parts = plain.splitn(2, char::is_whitespace);
+                let first = parts.next().unwrap_or("");
+                let remaining = parts.next().unwrap_or("");
+                let looks_like_code = first.chars().any(|character| character.is_ascii_digit())
+                    && first.chars().any(|character| character.is_ascii_alphabetic());
+                let (code, title) = if looks_like_code {
+                    (Some(normalize_label(first)), normalize_label(remaining))
+                } else {
+                    (None, normalize_label(&plain))
+                };
+                regions.push(BoxRegion {
+                    start: div_start,
+                    end,
+                    code,
+                    title,
+                });
+            }
+        }
+        offset = end.max(class_position + "boxsupplement".len());
+    }
+    regions
+}
+
+fn paragraph_markers(text: &str) -> Vec<(usize, i32)> {
+    let lower = text.to_ascii_lowercase();
+    let mut markers = Vec::new();
+    let mut offset = 0;
+    while let Some(relative) = lower[offset..].find("data-pnum") {
+        let position = offset + relative;
+        let after = &text[position + "data-pnum".len()..];
+        let after = after.trim_start();
+        let Some(rest) = after.strip_prefix('=') else {
+            offset = position + "data-pnum".len();
+            continue;
+        };
+        let rest = rest.trim_start();
+        let Some(quote) = rest.chars().next().filter(|character| *character == '"' || *character == '\'')
+        else {
+            offset = position + "data-pnum".len();
+            continue;
+        };
+        let body = &rest[quote.len_utf8()..];
+        let end = body.find(quote).unwrap_or(body.len());
+        if let Ok(number) = body[..end].trim().parse::<i32>() {
+            markers.push((position, number));
+        }
+        offset = position + "data-pnum".len();
+    }
+    markers
+}
+
+fn box_matches(box_region: &BoxRegion, selector: &BoxSelector) -> bool {
+    match selector {
+        BoxSelector::Code(code) => box_region
+            .code
+            .as_deref()
+            .is_some_and(|candidate| candidate == code),
+        BoxSelector::Title(title) => {
+            box_region.title == *title
+                || normalize_label(&box_region.title) == normalize_label(title)
+        }
+    }
+}
+
+fn scope_matches_image(
+    scope: &StudyScope,
+    position: usize,
+    regions: &[BoxRegion],
+    markers: &[(usize, i32)],
+) -> bool {
+    if scope.is_empty() {
+        return true;
+    }
+    let containing_box = regions
+        .iter()
+        .find(|region| region.start <= position && position < region.end);
+    let first_marker = markers.first();
+    let min_paragraph = markers.iter().map(|(_, number)| *number).min();
+    let has_paragraphs = !markers.is_empty();
+    let has_boxes = !regions.is_empty();
+
+    if first_marker.is_some_and(|(first_position, _)| position < *first_position) {
+        // Front matter (chapter title/overview/table) belongs to the first
+        // study week, which covers the opening paragraphs.
+        if scope.paragraph_ranges.is_empty() {
+            return false;
+        }
+        if !has_paragraphs {
+            return true;
+        }
+        let opening = min_paragraph.unwrap_or(1);
+        return scope
+            .paragraph_ranges
+            .iter()
+            .any(|(first, _)| *first <= opening);
+    }
+
+    if let Some(box_region) = containing_box {
+        if scope.boxes.is_empty() {
+            return false;
+        }
+        if !has_boxes {
+            return true;
+        }
+        return scope
+            .boxes
+            .iter()
+            .any(|selector| box_matches(box_region, selector));
+    }
+
+    if scope.paragraph_ranges.is_empty() {
+        return false;
+    }
+    if !has_paragraphs {
+        return true;
+    }
+    let paragraph = markers
+        .iter()
+        .rev()
+        .find(|(marker_position, _)| *marker_position <= position)
+        .map(|(_, number)| *number);
+    paragraph.is_some_and(|number| {
+        scope
+            .paragraph_ranges
+            .iter()
+            .any(|(first, last)| number >= *first && number <= *last)
+    })
+}
+
 impl PublicationDocument {
     fn matches(&self, reference: &StudyPublicationRef) -> bool {
         if reference.first_page > 0
@@ -1824,11 +2384,20 @@ pub fn extract_publication_images(
 
     let mut selected = vec![false; docs.len()];
     let mut selected_order: Vec<usize> = Vec::new();
+    let mut selections: Vec<(bool, Vec<StudyScope>)> = vec![(false, Vec::new()); docs.len()];
     for citation in citations {
+        let scope = study_scope(citation);
         for (index, document) in documents.iter().enumerate() {
-            if document.matches(citation) && !selected[index] {
-                selected[index] = true;
-                selected_order.push(index);
+            if document.matches(citation) {
+                if !selected[index] {
+                    selected[index] = true;
+                    selected_order.push(index);
+                }
+                if scope.is_empty() {
+                    selections[index].0 = true;
+                } else if !selections[index].1.contains(&scope) {
+                    selections[index].1.push(scope.clone());
+                }
             }
         }
     }
@@ -1837,6 +2406,10 @@ pub fn extract_publication_images(
     let mut seen: HashSet<String> = HashSet::new();
     for index in selected_order {
         let (_, text) = &docs[index];
+        let all_images = selections[index].0;
+        let scopes = &selections[index].1;
+        let regions = if all_images { Vec::new() } else { box_regions(text) };
+        let markers = if all_images { Vec::new() } else { paragraph_markers(text) };
         let heading = if !documents[index].heading.is_empty() {
             documents[index].heading.clone()
         } else {
@@ -1844,6 +2417,13 @@ pub fn extract_publication_images(
         };
         let mut ordinal = 0usize;
         for (tag_start, _tag_end, tag) in img_tags(text) {
+            if !all_images
+                && !scopes
+                    .iter()
+                    .any(|scope| scope_matches_image(scope, tag_start, &regions, &markers))
+            {
+                continue;
+            }
             let Some(src) = attr_value(&tag, "src") else {
                 continue;
             };
@@ -2359,19 +2939,41 @@ mod tests {
         };
         let workbook = std::fs::read(workbook_path).expect("read 2027 workbook");
         let weeks = weeks_from_epub(&workbook, "202701").expect("parse 2027 workbook");
-        let week = week_for_date(&weeks, NaiveDate::from_ymd_opt(2027, 1, 5).unwrap())
-            .expect("January week");
-        assert_eq!(week.study_refs.len(), 1);
-        assert_eq!(week.study_refs[0].publication, "gwt");
-        assert_eq!(week.study_refs[0].number, Some(26));
         let publication = std::fs::read(publication_path).expect("read gwt epub");
-        let destination = tempfile::tempdir().expect("tempdir");
-        let images = extract_publication_images(&publication, destination.path(), &week.study_refs)
-            .expect("extract gwt images");
-        assert!(images.len() >= 3, "images: {images:?}");
-        assert!(images
-            .iter()
-            .all(|image| image.name.starts_with("1102026526_")));
+        let expected = [
+            (
+                5,
+                vec![
+                    "1102026526_univ_cnt_2.jpg",
+                    "1102026526_S_cnt_3.jpg",
+                ],
+            ),
+            (
+                12,
+                vec![
+                    "1102026526_univ_cnt_4.jpg",
+                    "1102026526_S_cnt_5.jpg",
+                ],
+            ),
+            (19, vec!["1102026526_S_cnt_6.jpg"]),
+            (26, vec![]),
+        ];
+        for (day, expected_names) in expected {
+            let week = week_for_date(&weeks, NaiveDate::from_ymd_opt(2027, 1, day).unwrap())
+                .expect("January week");
+            assert_eq!(week.study_refs.len(), 1, "week {day}: {:?}", week.study_refs);
+            assert_eq!(week.study_refs[0].publication, "gwt");
+            assert_eq!(week.study_refs[0].number, Some(26));
+            let destination = tempfile::tempdir().expect("tempdir");
+            let images =
+                extract_publication_images(&publication, destination.path(), &week.study_refs)
+                    .expect("extract gwt images");
+            let names: Vec<String> = images.iter().map(|image| image.name.clone()).collect();
+            assert_eq!(names, expected_names, "week {day}");
+            assert!(images
+                .iter()
+                .all(|image| image.name.starts_with("1102026526_")));
+        }
     }
 
     #[test]
