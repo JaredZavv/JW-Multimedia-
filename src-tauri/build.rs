@@ -5,6 +5,10 @@ fn main() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let repo_root = manifest_dir.parent().unwrap_or(manifest_dir);
     println!("cargo:rerun-if-changed={}", repo_root.join(".git/HEAD").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        repo_root.join(".git/refs/heads/main").display()
+    );
     let commit = Command::new("git")
         .args(["-C"])
         .arg(repo_root)
