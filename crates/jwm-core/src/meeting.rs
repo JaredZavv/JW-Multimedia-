@@ -768,8 +768,8 @@ fn parse_leading_page_range(text: &str) -> Option<(i32, i32, usize)> {
 fn number_keyword_prefix(token: &str) -> Option<usize> {
     let lower = token.to_lowercase();
     let candidates = [
-        "lección", "leccion", "lesson", "capítulo", "capitulo", "chapter", "lec.", "lec",
-        "cap.", "cap", "ch.", "ch",
+        "lección", "leccion", "lesson", "capítulo", "capitulo", "chapter", "libro",
+        "book", "lec.", "lec", "cap.", "cap", "ch.", "ch",
     ];
     for keyword in candidates {
         if let Some(rest) = lower.strip_prefix(keyword) {
@@ -2333,6 +2333,45 @@ mod tests {
         assert_eq!(refs[1].publication, "lff");
         assert_eq!(refs[1].number, None);
         assert_eq!(refs[1].title, "Repaso | Sección 2");
+    }
+
+    #[test]
+    fn parses_book_number_study_citations() {
+        let reference = parse_study_marker("gwt libro 26 párrs. 1-6 y recuadro 26-A")
+            .expect("study reference");
+        assert_eq!(reference.publication, "gwt");
+        assert_eq!(reference.number, Some(26));
+        let document = PublicationDocument {
+            pages: vec![],
+            heading: "Ezequiel".into(),
+            title: "26 Ezequiel".into(),
+        };
+        assert!(document.matches(&reference));
+    }
+
+    #[test]
+    fn reads_real_2027_study_publication_images_when_provided() {
+        let Ok(workbook_path) = std::env::var("MWB_2027_EPUB_TEST") else {
+            return;
+        };
+        let Ok(publication_path) = std::env::var("GWT_EPUB_TEST") else {
+            return;
+        };
+        let workbook = std::fs::read(workbook_path).expect("read 2027 workbook");
+        let weeks = weeks_from_epub(&workbook, "202701").expect("parse 2027 workbook");
+        let week = week_for_date(&weeks, NaiveDate::from_ymd_opt(2027, 1, 5).unwrap())
+            .expect("January week");
+        assert_eq!(week.study_refs.len(), 1);
+        assert_eq!(week.study_refs[0].publication, "gwt");
+        assert_eq!(week.study_refs[0].number, Some(26));
+        let publication = std::fs::read(publication_path).expect("read gwt epub");
+        let destination = tempfile::tempdir().expect("tempdir");
+        let images = extract_publication_images(&publication, destination.path(), &week.study_refs)
+            .expect("extract gwt images");
+        assert!(images.len() >= 3, "images: {images:?}");
+        assert!(images
+            .iter()
+            .all(|image| image.name.starts_with("1102026526_")));
     }
 
     #[test]

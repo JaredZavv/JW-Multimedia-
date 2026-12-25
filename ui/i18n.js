@@ -419,8 +419,8 @@
     "Importar perfiles": "Import profiles",
     "Copia los perfiles encontrados a la carpeta de datos de la aplicación.":
       "Copies found profiles into the app data folder.",
-    "JW Multimedia + 0.1.1 · Rust + Tauri · Reconstruido a partir de JMultimedia 2.7.0.0 (.NET, WinForms, VLC, NAudio, SQLite, EPUB).":
-      "JW Multimedia + 0.1.1 · Rust + Tauri · Rebuilt from JMultimedia 2.7.0.0 (.NET, WinForms, VLC, NAudio, SQLite, EPUB).",
+    "JW Multimedia + 0.1.11 · Rust + Tauri · Reconstruido a partir de JMultimedia 2.7.0.0 (.NET, WinForms, VLC, NAudio, SQLite, EPUB).":
+      "JW Multimedia + 0.1.11 · Rust + Tauri · Rebuilt from JMultimedia 2.7.0.0 (.NET, WinForms, VLC, NAudio, SQLite, EPUB).",
     "Elegir carpeta de canciones": "Choose songs folder",
     "Elegir carpeta de música ambiente": "Choose background music folder",
     "Elegir carpeta multimedia": "Choose multimedia folder",
