@@ -1,6 +1,6 @@
 [package]
 name = "jwmultimedia"
-version = "0.1.13"
+version = "0.1.14"
 edition = "2021"
 description = "Modern cross-platform JW Multimedia +"
 license-file = "../LICENSE"

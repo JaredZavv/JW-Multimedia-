@@ -478,7 +478,7 @@ async function boot() {
         player.pause();
         player.muted = false;
         setPlayButtonState(false);
-        updateProjectButton();
+        refreshSelectionPreview();
         updateTextProjectButton();
         updateMuteButton();
         updatePlayStatus();
@@ -1081,7 +1081,7 @@ function songDisplayTitle(item) {
 }
 
 function renderSelectionInfo() {
-  const item = state.selected;
+  const item = state.projectedItem || state.selected;
   const isSong = isSongItem(item);
   const title = item ? libraryDisplayTitle(item) : T("Nada seleccionado");
   $("#selection-title").textContent = title;
@@ -1105,24 +1105,28 @@ async function selectItem(item) {
   const isSong = isSongItem(item);
   renderSelectionInfo();
 
-  if (item && (item.kind === "video" || item.kind === "audio")) {
+  if (item && (item.kind === "video" || item.kind === "audio") && !projectedVideoPath) {
     loadPlayer(item);
   }
   if (isSongItem(item)) {
     await loadSong(item);
-    showStagePreview(item);
-  } else if (item && item.path) {
+    if (!hasActiveProjection()) showStagePreview(item);
+  } else if (item && item.path && !hasActiveProjection()) {
     showStagePreview(item);
   }
   updateProjectButton();
 }
 
-function isSelectedProjected() {
-  return Boolean(
-    state.projectedItem &&
-    state.selected &&
-    state.projectedItem.path === state.selected.path
-  );
+function refreshSelectionPreview() {
+  renderSelectionInfo();
+  updateProjectButton();
+  if (state.selected && !state.projectedItem) {
+    const item = state.selected;
+    if ((item.kind === "video" || item.kind === "audio") && !projectedVideoPath) {
+      loadPlayer(item);
+    }
+    showStagePreview(item);
+  }
 }
 
 function setPlayButtonState(playing) {
@@ -1135,7 +1139,7 @@ function setPlayButtonState(playing) {
 function updateProjectButton() {
   const button = $("#selection-project");
   if (!button) return;
-  const active = isSelectedProjected();
+  const active = Boolean(state.projectedItem);
   button.textContent = active ? T("Dejar de proyectar") : T("Proyectar selección");
   button.classList.toggle("primary", !active);
   button.classList.toggle("ghost", active);
@@ -1160,7 +1164,7 @@ async function stopProjection() {
   } catch (err) {
     toast(String(err));
   }
-  updateProjectButton();
+  refreshSelectionPreview();
   updateTextProjectButton();
 }
 
@@ -1250,6 +1254,7 @@ async function projectItem(item) {
   state.projectedItem = item;
   state.projectedTemplateId = null;
   clearBibleQueueProjection();
+  renderSelectionInfo();
   updateProjectButton();
   updateTextProjectButton();
   toast(T("Proyectado en la salida"));
@@ -1719,7 +1724,7 @@ function onVisorVideoEnded() {
   setPlayButtonState(false);
   $("#seek").value = 0;
   $("#time-current").textContent = "0:00";
-  updateProjectButton();
+  refreshSelectionPreview();
   updateTextProjectButton();
   updateMuteButton();
   updatePlayStatus();
@@ -1901,7 +1906,7 @@ function wirePlayer() {
   };
 
   $("#selection-project").onclick = () => {
-    if (isSelectedProjected()) stopProjection();
+    if (state.projectedItem) stopProjection();
     else projectItem(state.selected);
   };
 }
@@ -2560,7 +2565,7 @@ async function showMediaNow() {
   state.projectedItem = null;
   state.projectedTemplateId = null;
   clearBibleQueueProjection();
-  updateProjectButton();
+  refreshSelectionPreview();
   updateTextProjectButton();
   await showIdleScreen();
 }
@@ -2585,7 +2590,7 @@ async function showCronoNow() {
   state.projectedItem = null;
   state.projectedTemplateId = null;
   clearBibleQueueProjection();
-  updateProjectButton();
+  refreshSelectionPreview();
   updateTextProjectButton();
 }
 
@@ -4209,7 +4214,7 @@ function wire() {
     if (e.code === "Space") { e.preventDefault(); togglePlay(); }
     if (e.key === "Escape") {
       state.projectedItem = null;
-      updateProjectButton();
+      refreshSelectionPreview();
       invoke("visor_hide");
     }
     if (e.key === "F5") { e.preventDefault(); projectItem(state.selected); }
